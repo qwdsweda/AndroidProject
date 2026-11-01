@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_place"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.App">
+
+        <!-- 시작점: 닉네임이 있으면 곧바로 MainActivity로 넘긴다 (이송은) -->
+        <activity
+            android:name=".ui.start.StartActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- 홈 · 약속 목록 (방 목록 부분은 나준상 담당 범위의 제안 프로토타입) -->
+        <activity android:name=".ui.main.MainActivity" android:exported="false" />
+
+        <!-- ⚠ 제안 프로토타입: 약속방(후보 투표·지도·코스)과 후보 상세·의견. 나준상 담당 범위 -->
+        <activity android:name=".ui.room.RoomActivity" android:exported="false" />
+        <activity android:name=".ui.room.CandidateActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+
+        <!-- 개인 보관함 (이송은) -->
+        <activity android:name=".ui.archive.ArchiveActivity" android:exported="false" />
+        <activity android:name=".ui.place.PlaceDetailActivity" android:exported="false" />
+        <activity android:name=".ui.place.PlaceEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <activity android:name=".ui.settings.VisitSettingsActivity" android:exported="false" />
+        <activity android:name=".ui.share.PendingSourcesActivity" android:exported="false" />
+        <activity android:name=".ui.share.ShareReceiveActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.shared-files" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared_paths" />
+        </provider>
+    </application>
+</manifest>

@@ -1,0 +1,94 @@
+package com.example.androidproject.data;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * 보관함 데이터 출입구. 화면은 여기만 부른다.
+ * TODO(API): 백엔드 보관함 조회 API가 준비되면 getMyPlaces() 내부를 서버 호출로 교체한다.
+ */
+public class PlaceRepository {
+    /** 첫 실행처럼 데이터가 없는 상태를 시험하기 위한 스위치 (1차 검수용, 프로세스 동안만 유지) */
+    private static boolean emptyForTest = false;
+    private static final Object LOCK = new Object();
+    private final SharedPreferences prefs;
+
+    public PlaceRepository(Context context) {
+        prefs = context.getApplicationContext().getSharedPreferences("place_front_local", Context.MODE_PRIVATE);
+    }
+
+    public List<Place> getMyPlaces() {
+        synchronized (LOCK) { return emptyForTest ? Collections.emptyList() : readPlaces(); }
+    }
+
+    private List<Place> readPlaces() {
+        List<Place> result = new ArrayList<>();
+        try {
+            JSONArray array = new JSONArray(prefs.getString("places", "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject p = array.getJSONObject(i);
+                result.add(new Place(p.getString("id"), p.getString("name"), p.optString("branch"),
+                        p.optString("region"), p.optString("address"), p.optString("category", "기타"),
+                        p.optBoolean("want"), p.optBoolean("visited"), p.optString("source"),
+                        p.optString("note"), p.optLong("savedAt"), p.optString("sourceId")));
+            }
+        } catch (JSONException e) { throw new IllegalStateException("보관함을 읽지 못했어요. 저장된 자료는 유지돼요.", e); }
+        Collections.sort(result, (a,b) -> Long.compare(b.savedAt, a.savedAt));
+        return result;
+    }
+
+    public void save(Place place) {
+        synchronized (LOCK) {
+            List<Place> places = readPlaces();
+            for (int i = places.size()-1; i >= 0; i--) if (places.get(i).id.equals(place.id)) places.remove(i);
+            places.add(place); writePlaces(places); emptyForTest = false;
+        }
+    }
+    public void delete(String id) {
+        synchronized (LOCK) { List<Place> items = readPlaces();
+            for (int i = items.size()-1; i >= 0; i--) if (items.get(i).id.equals(id)) items.remove(i);
+            writePlaces(items); }
+    }
+    public Place find(String id) {
+        synchronized (LOCK) { for (Place p : readPlaces()) if (p.id.equals(id)) return p; return null; }
+    }
+    /** Exact manually confirmed identity only; different branch/address stays separate. */
+    public Place findSame(String name, String branch, String address, String exceptId) {
+        synchronized (LOCK) {
+            for (Place p : readPlaces()) if (!p.id.equals(exceptId) && p.name.equals(name)
+                    && p.branch.equals(branch) && !address.isEmpty() && p.address.equals(address)) return p;
+            return null;
+        }
+    }
+    public void loadSamplePlaces() {
+        synchronized (LOCK) {
+            List<Place> items = readPlaces();
+            for (Place sample : DummyData.places()) {
+                boolean exists = false; for (Place p : items) if (p.id.equals(sample.id)) exists = true;
+                if (!exists) items.add(sample);
+            }
+            writePlaces(items); emptyForTest = false;
+        }
+    }
+    private void writePlaces(List<Place> places) {
+        JSONArray array = new JSONArray();
+        try {
+            for (Place p : places) array.put(new JSONObject().put("id", p.id).put("name", p.name)
+                    .put("branch", p.branch).put("region", p.region).put("address", p.address)
+                    .put("category", p.category).put("want", p.wantToGo).put("visited", p.visited)
+                    .put("source", p.source).put("note", p.sourceNote).put("savedAt", p.savedAt).put("sourceId", p.sourceId));
+        } catch (JSONException e) { throw new IllegalStateException("장소 정보를 저장하지 못했어요.", e); }
+        if (!prefs.edit().putString("places", array.toString()).commit())
+            throw new IllegalStateException("저장 공간을 확인한 뒤 다시 시도해 주세요.");
+    }
+
+    public static boolean isEmptyForTest() { return emptyForTest; }
+
+    public static void setEmptyForTest(boolean value) { emptyForTest = value; }
+}

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DESIGN.md 1장 컬러 토큰. 강조는 blue_600 하나만 쓴다. -->
+<resources>
+    <color name="blue_600">#002BDE</color>
+    <color name="blue_500">#1E46F0</color>
+    <color name="blue_700">#001FB0</color>
+    <color name="blue_100">#E6EBFF</color>
+    <color name="blue_50">#F2F4FF</color>
+    <color name="orange_500">#FF6B2C</color>
+    <color name="green_500">#52B07A</color>
+    <color name="yellow_400">#FFC83D</color>
+    <color name="white">#FFFFFF</color>
+    <color name="gray_25">#F7F8FC</color>
+    <color name="gray_50">#F4F4F6</color>
+    <color name="gray_100">#E8E8EC</color>
+    <color name="gray_300">#C8C8CE</color>
+    <color name="gray_500">#8E8E96</color>
+    <color name="gray_700">#4A4A52</color>
+    <color name="gray_900">#111114</color>
+    <color name="error_red">#F04452</color>
+    <!-- 아바타 배경 (옅은 톤) -->
+    <color name="avatar_orange_bg">#FFE9DE</color>
+    <color name="avatar_orange_fg">#C24A12</color>
+    <color name="avatar_green_bg">#E4F3EA</color>
+    <color name="avatar_green_fg">#2B7A4E</color>
+
+    <!-- 기존 이름 호환 (다른 화면이 참조) -->
+    <color name="brand">@color/blue_600</color>
+    <color name="brand_soft">@color/blue_100</color>
+    <color name="on_brand">@color/white</color>
+    <color name="bg">@color/gray_25</color>
+    <color name="surface">@color/white</color>
+    <color name="text_primary">@color/gray_900</color>
+    <color name="text_secondary">@color/gray_700</color>
+    <color name="divider">@color/gray_100</color>
+    <color name="error">@color/error_red</color>
+    <color name="tag_want">@color/blue_600</color>
+    <color name="tag_visited">@color/gray_700</color>
+</resources>

@@ -1,0 +1,183 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DESIGN.md 기반 앱 테마: 흰 카드 + 옅은 회색 배경 + 파란 강조 하나 -->
+    <style name="Theme.App" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/blue_600</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimaryContainer">@color/blue_100</item>
+        <item name="colorOnPrimaryContainer">@color/blue_600</item>
+        <item name="colorSecondary">@color/blue_600</item>
+        <item name="colorSecondaryContainer">@color/blue_50</item>
+        <item name="colorOnSecondaryContainer">@color/blue_600</item>
+        <item name="colorError">@color/error_red</item>
+        <item name="colorSurface">@color/white</item>
+        <item name="colorOnSurface">@color/gray_900</item>
+        <item name="colorOnSurfaceVariant">@color/gray_700</item>
+        <item name="colorOutline">@color/gray_100</item>
+        <item name="colorOutlineVariant">@color/gray_100</item>
+        <item name="colorSurfaceContainerHigh">@color/white</item>
+        <item name="colorSurfaceContainerHighest">@color/gray_50</item>
+        <item name="android:colorBackground">@color/gray_25</item>
+        <item name="android:windowBackground">@color/gray_25</item>
+        <item name="android:textColorPrimary">@color/gray_900</item>
+        <item name="android:textColorSecondary">@color/gray_700</item>
+        <item name="android:fontFamily">@font/pretendard</item>
+        <item name="fontFamily">@font/pretendard</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <!-- M3가 카드·다이얼로그에 파란 기를 덧칠하지 않게 (흰 카드 유지) -->
+        <item name="colorSurfaceContainerLow">@color/white</item>
+        <item name="colorSurfaceContainer">@color/white</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <item name="materialButtonStyle">@style/Widget.App.Button</item>
+        <item name="toolbarStyle">@style/Widget.App.Toolbar</item>
+        <item name="chipStyle">@style/Widget.App.Chip</item>
+        <item name="textInputStyle">@style/Widget.App.TextInput</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.App.Dialog</item>
+        <item name="checkboxStyle">@style/Widget.App.CheckBox</item>
+        <item name="editTextStyle">@style/Widget.App.EditText</item>
+    </style>
+
+    <!-- 4.1 Primary: 파란 배경, 흰 글자, 모서리 12 -->
+    <style name="Widget.App.Button" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/blue_600</item>
+        <item name="android:textColor">@color/white</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minHeight">@dimen/button_height</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="cornerRadius">@dimen/radius_md</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="elevation">0dp</item>
+    </style>
+    <!-- 4.1 Secondary: 회색 배경, 회색 글자 -->
+    <style name="Widget.App.Button.Secondary">
+        <item name="backgroundTint">@color/gray_50</item>
+        <item name="android:textColor">@color/gray_700</item>
+    </style>
+    <!-- 4.1 Text: 배경 없음, 파란 글자 -->
+    <style name="Widget.App.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="android:textColor">@color/blue_600</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:letterSpacing">0</item>
+    </style>
+
+    <style name="Widget.App.Toolbar" parent="Widget.Material3.Toolbar">
+        <item name="android:background">@color/gray_25</item>
+        <item name="titleTextAppearance">@style/TextAppearance.App.ToolbarTitle</item>
+        <item name="navigationIconTint">@color/gray_900</item>
+    </style>
+    <style name="TextAppearance.App.ToolbarTitle" parent="TextAppearance.Material3.TitleMedium">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/gray_900</item>
+        <item name="fontFamily">@font/pretendard</item>
+    </style>
+
+    <!-- 4.7 칩: 선택 시 blue_50 배경 + 파란 글자 -->
+    <style name="Widget.App.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/chip_bg</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="chipStrokeWidth">0dp</item>
+        <item name="chipCornerRadius">999dp</item>
+        <item name="chipMinHeight">32dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="checkedIconTint">@color/blue_600</item>
+    </style>
+
+    <!-- 4.9 입력: 흰 배경 + 얇은 회색 테두리, 모서리 12 -->
+    <style name="Widget.App.TextInput" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxCornerRadiusTopStart">@dimen/radius_md</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/radius_md</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/radius_md</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/radius_md</item>
+        <item name="boxStrokeColor">@color/blue_600</item>
+        <item name="boxBackgroundColor">@color/white</item>
+        <item name="hintTextColor">@color/blue_600</item>
+    </style>
+    <style name="Widget.App.EditText" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_input</item>
+        <item name="android:minHeight">@dimen/input_height</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/gray_900</item>
+        <item name="android:textColorHint">@color/gray_500</item>
+    </style>
+    <style name="Widget.App.CheckBox" parent="Widget.Material3.CompoundButton.CheckBox">
+        <item name="buttonTint">@color/blue_600</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:minHeight">44dp</item>
+    </style>
+
+    <!-- 4.8 모달: 흰색, 모서리 28 -->
+    <style name="ThemeOverlay.App.Dialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="shapeAppearanceOverlay">@style/Shape.App.Dialog</item>
+        <item name="colorSurface">@color/white</item>
+        <item name="colorPrimary">@color/blue_600</item>
+        <item name="materialAlertDialogTitleTextStyle">@style/Text.App.DialogTitle</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.App.Button.Text</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.App.Button.Text.Gray</item>
+    </style>
+    <style name="Widget.App.Button.Text.Gray">
+        <item name="android:textColor">@color/gray_500</item>
+    </style>
+    <style name="Shape.App.Dialog" parent="">
+        <item name="cornerSize">@dimen/radius_xl</item>
+        <item name="cornerFamily">rounded</item>
+    </style>
+    <style name="Text.App.DialogTitle" parent="MaterialAlertDialog.Material3.Title.Text">
+        <item name="android:textSize">18sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/gray_900</item>
+    </style>
+
+    <!-- 흰 카드 (shadow-sm 대신 아주 옅은 elevation) -->
+    <style name="Widget.App.Card" parent="Widget.Material3.CardView.Elevated">
+        <item name="cardCornerRadius">@dimen/radius_lg</item>
+        <item name="cardBackgroundColor">@color/white</item>
+        <item name="cardElevation">1dp</item>
+        <item name="contentPadding">@dimen/space_4</item>
+    </style>
+
+    <!-- 공통 텍스트 (Text.App.* 의 부모) -->
+    <style name="Text.App" parent="" />
+    <style name="Text.App.H2"><item name="android:textSize">@dimen/text_h2</item><item name="android:textStyle">bold</item><item name="android:textColor">@color/gray_900</item><item name="android:letterSpacing">-0.02</item></style>
+    <style name="Text.App.H3"><item name="android:textSize">@dimen/text_h3</item><item name="android:textStyle">bold</item><item name="android:textColor">@color/gray_900</item><item name="android:letterSpacing">-0.02</item></style>
+    <style name="Text.App.Body"><item name="android:textSize">@dimen/text_body_md</item><item name="android:textColor">@color/gray_900</item></style>
+    <style name="Text.App.Sub"><item name="android:textSize">@dimen/text_body_sm</item><item name="android:textColor">@color/gray_500</item></style>
+    <style name="Text.App.Caption"><item name="android:textSize">@dimen/text_caption</item><item name="android:textColor">@color/gray_700</item></style>
+
+    <!-- 메뉴 슬라이드바 항목 -->
+    <style name="AppMenuItem">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">@dimen/space_6</item>
+        <item name="android:paddingEnd">@dimen/space_6</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textColor">@color/gray_900</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <!-- 약속방 탭 칩 -->
+    <style name="RoomTab">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">34dp</item>
+        <item name="android:layout_marginEnd">4dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:drawablePadding">4dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+</resources>

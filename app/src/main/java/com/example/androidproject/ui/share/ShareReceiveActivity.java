@@ -1,0 +1,137 @@
+package com.example.androidproject.ui.share;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.*;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.core.content.FileProvider;
+import com.example.androidproject.R;
+import com.example.androidproject.common.FormActivity;
+import com.example.androidproject.data.*;
+import com.example.androidproject.ui.archive.ArchiveActivity;
+import com.example.androidproject.ui.place.PlaceEditActivity;
+import java.io.*;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Receives and preserves raw data. No Instagram fetching, OCR, or place matching is faked. */
+public class ShareReceiveActivity extends FormActivity {
+    private static final ExecutorService IO=Executors.newSingleThreadExecutor();
+    private static final Set<String> IMPORTING=java.util.Collections.newSetFromMap(new ConcurrentHashMap<String,Boolean>());
+    private static final long MAX_IMAGE=16L*1024*1024;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    private String sourceId;
+    private String rendered="";
+    private EditText input;
+    private final ActivityResultLauncher<String[]> pick=registerForActivityResult(new ActivityResultContracts.OpenDocument(),uri->{
+        if(uri==null)return;
+        try{ensureSource();importImage(uri);render();}catch(Exception e){error(e);}
+    });
+    private final Runnable refresh=new Runnable(){@Override public void run(){
+        try{if(sourceId!=null){SharedSource s=new SourceRepository(ShareReceiveActivity.this).find(sourceId);
+            if(s!=null&&!stamp(s).equals(rendered))render();}}catch(Exception e){error(e);return;}
+        handler.postDelayed(this,700);
+    }};
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);screen("공유 자료 확인");
+        try{
+            sourceId=state==null?getIntent().getStringExtra("source_id"):state.getString("source_id");
+            if(sourceId==null&&Intent.ACTION_SEND.equals(getIntent().getAction())){
+                CharSequence raw=getIntent().getCharSequenceExtra(Intent.EXTRA_TEXT);
+                String text=raw==null?"":raw.toString();
+                if(text.length()>100000)throw new IllegalArgumentException("공유 글이 너무 길어요. 링크나 캡처 한 장으로 보내 주세요.");
+                SharedSource s=new SourceRepository(this).create(text);sourceId=s.id;
+                @SuppressWarnings("deprecation") Uri stream=getIntent().getParcelableExtra(Intent.EXTRA_STREAM);
+                if(stream==null&&getIntent().getClipData()!=null&&getIntent().getClipData().getItemCount()>0)
+                    stream=getIntent().getClipData().getItemAt(0).getUri();
+                if(stream!=null)importImage(stream);
+                else if(text.trim().isEmpty()){s.status="저장 실패";s.error="전달된 글이나 이미지가 없어요. 다시 공유해 주세요.";new SourceRepository(this).save(s);}
+            }
+            render();
+        }catch(Exception e){error(e);render();}
+    }
+    @Override protected void onStart(){super.onStart();handler.post(refresh);}
+    @Override protected void onStop(){handler.removeCallbacks(refresh);super.onStop();}
+    @Override protected void onSaveInstanceState(Bundle state){state.putString("source_id",sourceId);super.onSaveInstanceState(state);}
+    private void ensureSource(){if(sourceId==null){SharedSource s=new SourceRepository(this).create(input==null?"":input.getText().toString());sourceId=s.id;}}
+    private String stamp(SharedSource s){return s.status+s.error+s.imageFile+s.placeId;}
+    private void render(){
+        content.removeAllViews();
+        if(sourceId==null){
+            text("다른 앱의 공유 메뉴에서 ‘장소 모으기’를 선택하거나, 링크·글을 붙여 넣어 주세요.");
+            input=field("공유 링크 또는 글","",R.id.source_text);input.setSingleLine(false);input.setMinLines(3);
+            button("원본 저장",R.id.source_submit,v->{try{if(input.getText().toString().trim().isEmpty()){input.setError("링크나 글을 입력해 주세요.");return;}
+                if(input.length()>100000){input.setError("100,000자 이내로 입력해 주세요.");return;}ensureSource();render();}catch(Exception e){error(e);}});
+            button("캡처 한 장 선택",R.id.source_image,v->pick.launch(new String[]{"image/*"}));return;
+        }
+        try{
+            SourceRepository repo=new SourceRepository(this);SharedSource s=repo.find(sourceId);
+            if(s==null){text("저장한 자료를 찾지 못했어요.");return;}
+            if(s.status.equals("원본 저장 중")&&!IMPORTING.contains(s.id)){
+                s.status="저장 실패";s.error="이미지 저장이 중단됐어요. 캡처를 다시 선택해 주세요.";repo.save(s);
+            }
+            rendered=stamp(s);
+            text("상태 · "+s.status).setId(R.id.source_status);
+            text("자동 분석 서버는 아직 연결 전이에요. 지금은 원본을 저장하고 장소를 직접 확인할 수 있어요.");
+            if(!s.text.isEmpty()){TextView raw=text(s.text);raw.setTextIsSelectable(true);}
+            if(!s.error.isEmpty())text(s.error);
+            if(!s.imageFile.isEmpty()){
+                File image=new File(getFilesDir(),"shared/"+s.imageFile);
+                if(image.isFile()){
+                    BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(image.getPath(),bounds);
+                    BitmapFactory.Options options=new BitmapFactory.Options();options.inSampleSize=1;
+                    while(Math.max(bounds.outWidth,bounds.outHeight)/options.inSampleSize>1024)options.inSampleSize*=2;
+                    Bitmap bitmap=BitmapFactory.decodeFile(image.getPath(),options);
+                    if(bitmap!=null){ImageView preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setImageBitmap(bitmap);
+                        preview.setContentDescription("보관한 공유 이미지");content.addView(preview,new LinearLayout.LayoutParams(-1,-2));}
+                    button("원본 이미지 열기",R.id.source_open,v->{
+                        try{Uri uri=FileProvider.getUriForFile(this,getPackageName()+".shared-files",image);
+                            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));}
+                        catch(Exception e){error(new Exception("이미지를 열 수 있는 앱이 없어요."));}
+                    });
+                }else text("원본 이미지 파일이 없어요. 캡처를 다시 선택해 주세요.");
+            }
+            if(!s.url.isEmpty())button("원본 링크 열기",android.view.View.generateViewId(),v->openUrl(s.url));
+            if(!s.status.equals("원본 저장 중")){
+                button("장소 직접 확인·연결",R.id.source_confirm,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId).putExtra("place_id",s.placeId)));
+                button(s.imageFile.isEmpty()?"캡처 다시 선택":"캡처 바꾸기",R.id.source_image,v->pick.launch(new String[]{"image/*"}));
+            }
+            button("개인 보관함 보기",android.view.View.generateViewId(),v->{startActivity(new Intent(this,ArchiveActivity.class));finish();});
+        }catch(Exception e){text("자료를 표시하지 못했어요. 원본은 삭제하지 않았어요.");error(e);}
+    }
+    private void importImage(Uri uri){
+        if(!"content".equals(uri.getScheme()))throw new IllegalArgumentException("앱에서 공유한 이미지나 파일 선택기를 이용해 주세요.");
+        String mime=getContentResolver().getType(uri);
+        if(mime==null||!mime.startsWith("image/"))throw new IllegalArgumentException("이미지 파일 한 장만 지원해요.");
+        final String id=sourceId;final android.content.Context app=getApplicationContext();
+        SourceRepository repo=new SourceRepository(app);SharedSource s=repo.find(id);s.status="원본 저장 중";s.error="";repo.save(s);
+        IMPORTING.add(id);
+        IO.execute(()->{
+            File dir=new File(app.getFilesDir(),"shared");File temporary=new File(dir,id+".part");File target=new File(dir,id+"-"+System.nanoTime()+".img");
+            try{
+                if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("저장 폴더를 만들지 못했어요.");
+                try(InputStream in=app.getContentResolver().openInputStream(uri);OutputStream out=new FileOutputStream(temporary)){
+                    if(in==null)throw new IOException("이미지를 읽지 못했어요.");byte[] buffer=new byte[8192];long size=0;int read;
+                    while((read=in.read(buffer))!=-1){size+=read;if(size>MAX_IMAGE)throw new IOException("16MB 이하의 이미지로 다시 선택해 주세요.");out.write(buffer,0,read);}
+                }
+                BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(temporary.getPath(),bounds);
+                if(bounds.outWidth<1||bounds.outHeight<1)throw new IOException("지원하는 이미지 파일이 아니에요. PNG 또는 JPG로 다시 공유해 주세요.");
+                if(!temporary.renameTo(target))throw new IOException("이미지를 저장하지 못했어요.");
+                SharedSource latest=repo.find(id);String previous=latest.imageFile;latest.imageFile=target.getName();latest.error="";
+                latest.status=latest.placeId.isEmpty()?"확인 필요":"직접 확인 완료";repo.save(latest);
+                if(!previous.isEmpty())new File(dir,previous).delete();
+            }catch(Exception e){
+                temporary.delete();target.delete();
+                try{SharedSource latest=repo.find(id);latest.status="저장 실패";latest.error=e.getMessage()==null?"이미지를 읽지 못했어요. 다시 선택해 주세요.":e.getMessage();repo.save(latest);}catch(Exception ignored){/* UI also shows read failures without dropping raw text. */}
+            }finally{IMPORTING.remove(id);}
+        });
+    }
+}
