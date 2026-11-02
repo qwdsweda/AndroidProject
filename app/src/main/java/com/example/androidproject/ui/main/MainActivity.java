@@ -123,7 +123,11 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     }
 
     private void joinRoom() {
-        EditText code = dialogInput("초대 코드 (예: MOA-2024)", "");
+        EditText code = dialogInput("초대 코드 5자리 (예: SS24K)", "");
+        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(),
+                new android.text.InputFilter.LengthFilter(RoomStore.INVITE_CODE_LENGTH)});
+        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
                 .setTitle("코드로 참여")
                 .setMessage("친구에게 받은 초대 코드를 입력해 주세요")
@@ -134,6 +138,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         dialog.setOnShowListener(d -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String c = code.getText().toString().trim();
             if (c.isEmpty()) { code.setError("코드를 입력해 주세요"); return; }
+            if (!RoomStore.isValidCode(c)) { code.setError("영문과 숫자를 섞은 5자리 코드예요"); return; }
             RoomStore.Room room = RoomStore.get().join(c);
             if (room == null) { code.setError("맞는 약속을 찾지 못했어요. 코드를 다시 확인해 주세요"); return; }
             dialog.dismiss();

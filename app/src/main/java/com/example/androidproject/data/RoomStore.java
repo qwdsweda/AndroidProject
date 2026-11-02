@@ -31,15 +31,23 @@ public final class RoomStore {
 
     public static final class Candidate {
         public final String id, name, category, area, source, addedBy;
-        /** 지도 위 상대 위치 (0~1). 실제 좌표 대신 쓰는 시뮬레이션 값 */
+        /** 보관함 장소에서 추가한 경우 그 장소 id와 주소. 더미 후보는 빈 문자열. 원본 열기·중복 판정에 쓴다. */
+        public final String placeId, address;
+        /** 지도 위 상대 위치 (0~1). 실제 좌표 대신 쓰는 시뮬레이션 값. TODO(지도): 위도·경도 필드로 교체 */
         public final float mapX, mapY;
         public final Set<String> voters = new LinkedHashSet<>();
         public final List<Comment> comments = new ArrayList<>();
         public String time = "";
         Candidate(String name, String category, String area, String source, String addedBy, float mapX, float mapY) {
+            this(name, category, area, source, addedBy, mapX, mapY, "", "");
+        }
+        Candidate(String name, String category, String area, String source, String addedBy, float mapX, float mapY,
+                  String placeId, String address) {
             this.id = UUID.randomUUID().toString();
             this.name = name; this.category = category; this.area = area; this.source = source; this.addedBy = addedBy;
             this.mapX = mapX; this.mapY = mapY;
+            this.placeId = placeId == null ? "" : placeId;
+            this.address = address == null ? "" : address;
         }
     }
 
@@ -50,6 +58,8 @@ public final class RoomStore {
         public final String date;
         public final long appointmentAtMillis;
         public String status = "후보 모으는 중";
+        /** 방장 표시 이름 (members 중 하나). 권한 처리는 서버 몫이고 여기선 표시만 한다. */
+        public String owner = "나";
         public final List<String> members = new ArrayList<>();
         public final List<Candidate> candidates = new ArrayList<>();
         /** 후보별 comments와 분리된 방 전체 의견. 같은 프로세스에서 재진입해도 유지. */
@@ -90,8 +100,9 @@ public final class RoomStore {
 
     /** 테스트 데이터: 인물·가게·주소·약속 모두 가상 자료다. */
     private void seed() {
-        Room seongsu = new Room("성수 나들이", appointment(2026, 11, 8, 12, 0), "MOA-2024");
+        Room seongsu = new Room("성수 나들이", appointment(2026, 11, 8, 12, 0), "SS24K");
         seongsu.members.add("나"); seongsu.members.add("준상"); seongsu.members.add("용기"); seongsu.members.add("민지");
+        seongsu.owner = "준상";
         seongsu.status = "투표 중";
         Candidate cafe = new Candidate("온새 커피 성수점", "카페", "성수동2가", "인스타그램", "준상", 0.70f, 0.42f);
         cafe.voters.add("준상"); cafe.voters.add("용기"); cafe.voters.add("민지");
@@ -111,12 +122,13 @@ public final class RoomStore {
         seongsu.messages.add(new Comment("준상", "이동 시간도 함께 확인해 봐요.\n일정 탭에서 순서를 정할 수 있어요.", "10:08"));
         rooms.add(seongsu);
 
-        Room busan = new Room("부산 여행", appointment(2026, 12, 20, 10, 0), "MOA-7731");
+        Room busan = new Room("부산 여행", appointment(2026, 12, 20, 10, 0), "BS7N2");
         busan.members.add("나"); busan.members.add("민지");
+        busan.owner = "민지";
         busan.candidates.add(new Candidate("노을 파스타 해운대점", "식당", "해운대", "인스타그램", "민지", 0.5f, 0.5f));
         rooms.add(busan);
 
-        Room brunch = new Room("연남 브런치", appointment(2026, 11, 2, 11, 0), "MOA-1180");
+        Room brunch = new Room("연남 브런치", appointment(2026, 11, 2, 11, 0), "YN11B");
         brunch.members.add("나"); brunch.members.add("준상"); brunch.members.add("용기");
         Candidate bakery = new Candidate("소금 베이커리", "카페", "연남동", "네이버 지도", "준상", 0.4f, 0.4f);
         bakery.voters.add("준상"); bakery.voters.add("용기"); bakery.voters.add("나"); bakery.time = "11:00";
@@ -136,17 +148,47 @@ public final class RoomStore {
         if (normalized.isEmpty()) throw new IllegalArgumentException("약속 이름을 입력해 주세요");
         if (appointmentAtMillis <= 0) throw new IllegalArgumentException("약속 날짜와 시간을 선택해 주세요");
         String code;
-        do { code = "MOA-" + (1000 + new java.util.Random().nextInt(9000)); } while (join(code) != null);
+        do { code = newInviteCode(); } while (join(code) != null);
         Room r = new Room(normalized, appointmentAtMillis, code);
         r.members.add("나");
+        r.owner = "나";
         rooms.add(0, r);
         return r;
     }
 
+    // ---------- 초대 코드: 영문 대문자 + 숫자 5자리, 둘 다 1개 이상 섞는다 ----------
+    public static final int INVITE_CODE_LENGTH = 5;
+    /** 헷갈리기 쉬운 O/0, I/1/L 은 뺀다 */
+    private static final String CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ", CODE_DIGITS = "23456789";
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    static String newInviteCode() {
+        String all = CODE_LETTERS + CODE_DIGITS;
+        char[] c = new char[INVITE_CODE_LENGTH];
+        for (int i = 0; i < c.length; i++) c[i] = all.charAt(RANDOM.nextInt(all.length()));
+        // 영문·숫자가 모두 들어가도록 임의 위치 두 곳을 보정
+        int a = RANDOM.nextInt(c.length), b = (a + 1 + RANDOM.nextInt(c.length - 1)) % c.length;
+        c[a] = CODE_LETTERS.charAt(RANDOM.nextInt(CODE_LETTERS.length()));
+        c[b] = CODE_DIGITS.charAt(RANDOM.nextInt(CODE_DIGITS.length()));
+        return new String(c);
+    }
+
+    /** 입력값 정리: 앞뒤·중간 공백과 하이픈 제거, 대문자 */
+    public static String normalizeCode(String code) {
+        return code == null ? "" : code.replaceAll("[\\s\\-]", "").toUpperCase(Locale.ROOT);
+    }
+
+    /** 영문+숫자 5자리이고 영문과 숫자가 모두 들어 있으면 형식이 맞다 */
+    public static boolean isValidCode(String code) {
+        String c = normalizeCode(code);
+        return c.matches("[A-Z0-9]{" + INVITE_CODE_LENGTH + "}") && c.matches(".*[A-Z].*") && c.matches(".*[0-9].*");
+    }
+
     /** 준비된 더미 코드만 참여된다 (실제 코드 검증은 서버) */
     public synchronized Room join(String code) {
-        if (code == null) return null;
-        for (Room r : rooms) if (r.code.equalsIgnoreCase(code.trim())) return r;
+        if (!isValidCode(code)) return null;
+        String c = normalizeCode(code);
+        for (Room r : rooms) if (r.code.equals(c)) return r;
         return null;
     }
 
@@ -155,11 +197,26 @@ public final class RoomStore {
         if ("후보 모으는 중".equals(room.status)) room.status = "투표 중";
     }
 
+    /** 이미 같은 장소가 후보에 있으면 그 후보, 없으면 null */
+    public synchronized Candidate findSame(Room room, Place place) {
+        String name = trimWhitespace(place.displayName()), address = trimWhitespace(place.address);
+        for (Candidate c : room.candidates) {
+            if (!c.placeId.isEmpty() && c.placeId.equals(place.id)) return c;
+            // 기획서 원칙: 이름이 같아도 주소가 다르면 다른 지점 → 별도 후보
+            boolean sameName = trimWhitespace(c.name).equals(name);
+            boolean sameAddress = !address.isEmpty() && trimWhitespace(c.address).equals(address);
+            if (sameName && (sameAddress || (address.isEmpty() && c.address.isEmpty()))) return c;
+        }
+        return null;
+    }
+
+    /** 같은 장소가 있으면 추가하지 않고 null. 위치는 지도 연결 전까지 임의 값 */
     public synchronized Candidate addFromPlace(Room room, Place place) {
-        for (Candidate c : room.candidates) if (c.name.equals(place.displayName())) return null;
+        if (findSame(room, place) != null) return null;
         float x = 0.15f + (float) Math.random() * 0.7f, y = 0.2f + (float) Math.random() * 0.55f;
         Candidate c = new Candidate(place.displayName(), shortCategory(place.category),
-                place.region.isEmpty() ? place.address : place.region, place.source, "나", x, y);
+                place.region.isEmpty() ? place.address : place.region, place.source, "나", x, y,
+                place.id, place.address);
         room.candidates.add(c);
         return c;
     }
@@ -217,6 +274,16 @@ public final class RoomStore {
     }
 
     public synchronized void confirm(Room room) { room.status = "확정"; }
+
+    /**
+     * 확정된 코스를 바꾸면 확정을 푼다 (기획서: 확정 후 편집은 계획 중으로 되돌린 뒤 다시 확정).
+     * @return 확정 상태였다가 풀렸으면 true
+     */
+    public synchronized boolean unconfirm(Room room) {
+        if (!"확정".equals(room.status)) return false;
+        room.status = "투표 중";
+        return true;
+    }
 
     public static String shortCategory(String category) {
         if (category == null) return "기타";

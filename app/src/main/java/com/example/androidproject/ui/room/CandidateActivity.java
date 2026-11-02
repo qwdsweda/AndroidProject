@@ -70,8 +70,9 @@ public class CandidateActivity extends AppCompatActivity {
         courseBtn.setOnClickListener(v -> {
             if (room.course.contains(cand.id)) { snack("이미 코스에 있어요"); return; }
             room.course.add(cand.id);
+            boolean unconfirmed = RoomStore.get().unconfirm(room);
             renderCourseBtn();
-            snack("코스 마지막에 넣었어요!");
+            snack(unconfirmed ? "코스 마지막에 넣고 확정을 풀었어요. 약속방에서 다시 확정해 주세요" : "코스 마지막에 넣었어요!");
         });
         findViewById(R.id.cand_back).setOnClickListener(v -> finish());
 

@@ -75,6 +75,7 @@ public class RoomActivity extends AppCompatActivity {
     private final CandidateAdapter candidates = new CandidateAdapter();
     private final CourseAdapter course = new CourseAdapter();
     private ItemTouchHelper dragHelper;
+    private boolean courseMoved;
     private EditText messageInput;
     private RecyclerView messageList;
     private final MessageAdapter messages = new MessageAdapter();
@@ -138,14 +139,15 @@ public class RoomActivity extends AppCompatActivity {
                 int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
                 Collections.swap(room.course, a, b);
                 course.notifyItemMoved(a, b);
+                courseMoved = true;
                 return true;
             }
             @Override public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int dir) { }
             @Override public boolean isLongPressDragEnabled() { return false; }
             @Override public void clearView(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh) {
                 super.clearView(rv, vh);
-                course.notifyDataSetChanged();
-                renderCourseMap();
+                if (courseMoved) { courseMoved = false; courseEdited(); }
+                else { course.notifyDataSetChanged(); renderCourseMap(); }
             }
         });
         dragHelper.attachToRecyclerView(courseList);
@@ -154,6 +156,7 @@ public class RoomActivity extends AppCompatActivity {
         primaryBtn = findViewById(R.id.action_primary);
         findViewById(R.id.room_back).setOnClickListener(v -> finish());
         findViewById(R.id.room_code).setOnClickListener(v -> copyCode());
+        findViewById(R.id.room_member_button).setOnClickListener(v -> showMembers());
         messageList = findViewById(R.id.room_messages);
         messageList.setLayoutManager(new LinearLayoutManager(this));
         messageList.setAdapter(messages);
@@ -175,6 +178,7 @@ public class RoomActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.room_compact_title)).setText(room.name);
         ((TextView) findViewById(R.id.room_invite_text)).setText("초대 코드 " + room.code);
         ((TextView) findViewById(R.id.room_member_count)).setText(room.members.size() + "명 참여");
+        findViewById(R.id.room_member_button).setContentDescription("참여자 " + room.members.size() + "명 보기");
         Ui.fillStack(members, room.members, 28, 4);
         selectTab(tab);
     }
@@ -314,8 +318,10 @@ public class RoomActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle("보관함에서 후보 추가")
                 .setItems(names, (d, which) -> {
-                    RoomStore.Candidate added = RoomStore.get().addFromPlace(room, list.get(which));
-                    snack(added == null ? "이미 후보에 있는 장소예요" : "후보에 추가했어요!");
+                    RoomStore.Candidate same = RoomStore.get().findSame(room, list.get(which));
+                    RoomStore.Candidate added = same == null ? RoomStore.get().addFromPlace(room, list.get(which)) : null;
+                    snack(added != null ? "후보에 추가했어요!"
+                            : "이미 후보에 있어요 · " + same.name + " (" + same.voters.size() + "표)");
                     selectTab(0);
                 })
                 .setNegativeButton("닫기", null).show();
@@ -364,9 +370,9 @@ public class RoomActivity extends AppCompatActivity {
                 .setTitle("코스에 넣을 후보")
                 .setMultiChoiceItems(names, checked, (d, i, on) -> checked[i] = on)
                 .setPositiveButton("넣기", (d, w) -> {
-                    for (int i = 0; i < rest.size(); i++) if (checked[i]) room.course.add(rest.get(i).id);
-                    if ("확정".equals(room.status)) room.status = "투표 중";
-                    render();
+                    boolean any = false;
+                    for (int i = 0; i < rest.size(); i++) if (checked[i]) { room.course.add(rest.get(i).id); any = true; }
+                    if (any) courseEdited(); else render();
                 })
                 .setNegativeButton("취소", null).show();
     }
@@ -389,9 +395,36 @@ public class RoomActivity extends AppCompatActivity {
         int h = 12, m = 0;
         if (c.time.matches("\\d{1,2}:\\d{2}")) { String[] p = c.time.split(":"); h = Integer.parseInt(p[0]); m = Integer.parseInt(p[1]); }
         new TimePickerDialog(this, (tp, hh, mm) -> {
-            c.time = String.format(Locale.KOREA, "%02d:%02d", hh, mm);
-            course.notifyDataSetChanged();
+            String next = String.format(Locale.KOREA, "%02d:%02d", hh, mm);
+            if (next.equals(c.time)) return;
+            c.time = next;
+            courseEdited();
         }, h, m, true).show();
+    }
+
+    /** 코스(순서·시간·장소)가 바뀌면 호출. 확정 상태였다면 풀고 알려준다. */
+    private void courseEdited() {
+        boolean wasConfirmed = RoomStore.get().unconfirm(room);
+        render();
+        if (wasConfirmed) snack("코스가 바뀌어서 확정을 풀었어요. 다시 확정해 주세요");
+    }
+
+    /** 1차 요구: 참여자 메뉴 (더미 목록). 방장 이전·내보내기는 서버 권한이 필요해 후속. */
+    private void showMembers() {
+        String nickname = new UserPrefs(this).getNickname();
+        String[] rows = new String[room.members.size()];
+        for (int i = 0; i < rows.length; i++) {
+            String m = room.members.get(i);
+            String label = m.equals("나") ? (nickname.isEmpty() ? "나" : nickname) + " (나)" : m;
+            if (m.equals(room.owner)) label += " · 방장";
+            rows[i] = label;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("참여자 " + room.members.size() + "명")
+                .setItems(rows, null)
+                .setPositiveButton("초대 코드 복사", (d, w) -> copyCode())
+                .setNegativeButton("닫기", null)
+                .show();
     }
 
     private void copyCode() {
@@ -492,7 +525,7 @@ public class RoomActivity extends AppCompatActivity {
                 new MaterialAlertDialogBuilder(RoomActivity.this)
                         .setTitle(c.name)
                         .setMessage("코스에서 뺄까요? 후보 목록에는 그대로 남아요")
-                        .setPositiveButton("빼기", (d, w) -> { room.course.remove(c.id); renderCourse(); })
+                        .setPositiveButton("빼기", (d, w) -> { room.course.remove(c.id); courseEdited(); })
                         .setNegativeButton("취소", null).show();
                 return true;
             });
