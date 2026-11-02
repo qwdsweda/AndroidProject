@@ -42,6 +42,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     private TextView nicknameView;
     private RecyclerView list;
     private final RoomAdapter adapter = new RoomAdapter();
+    private boolean previewEmptyRooms;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -58,6 +59,17 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         list = findViewById(R.id.main_rooms);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
+        previewEmptyRooms = savedInstanceState != null && savedInstanceState.getBoolean("preview_empty_rooms");
+        // Debug 전용 표시 스위치: 저장소의 방·의견은 삭제하지 않는다. 릴리스에서는 등록하지 않음.
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
+                previewEmptyRooms = !previewEmptyRooms;
+                refreshRooms();
+                Snackbar.make(findViewById(R.id.main_content),
+                        previewEmptyRooms ? "테스트: 빈 방 목록 표시 (자료 유지)" : "전체 방 목록으로 돌아왔어요", Snackbar.LENGTH_SHORT).show();
+                return true;
+            });
+        }
 
         findViewById(R.id.main_open_archive).setOnClickListener(v -> startActivity(new Intent(this, ArchiveActivity.class)));
         findViewById(R.id.nav_rooms).setOnClickListener(v -> list.smoothScrollToPosition(0));
@@ -70,7 +82,19 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         super.onResume();
         showNickname(new UserPrefs(this).getNickname());
         menu.refreshNickname();
-        adapter.submit(RoomStore.get().rooms());
+        refreshRooms();
+    }
+
+    @Override protected void onSaveInstanceState(@NonNull Bundle out) {
+        out.putBoolean("preview_empty_rooms", previewEmptyRooms);
+        super.onSaveInstanceState(out);
+    }
+
+    private void refreshRooms() {
+        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : RoomStore.get().rooms();
+        adapter.submit(rooms);
+        findViewById(R.id.main_rooms_empty).setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);
+        list.setVisibility(rooms.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void showNickname(String nickname) {
@@ -95,30 +119,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     }
 
     private void createRoom() {
-        LinearLayout form = new LinearLayout(this);
-        form.setOrientation(LinearLayout.VERTICAL);
-        EditText name = dialogInput("약속 이름 (예: 성수 나들이)", "");
-        EditText date = dialogInput("날짜 (예: 11월 15일 (토))", "");
-        form.addView(name);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = Ui.dp(this, 8);
-        form.addView(date, lp);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle("약속 만들기")
-                .setMessage("친구들과 갈 곳을 모을 방을 만들어요")
-                .setView(padded(form))
-                .setPositiveButton("만들기", null)
-                .setNegativeButton("취소", null)
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String n = name.getText().toString().trim();
-            if (n.isEmpty()) { name.setError("약속 이름을 입력해 주세요"); return; }
-            String dt = date.getText().toString().trim();
-            RoomStore.Room room = RoomStore.get().create(n, dt.isEmpty() ? "날짜 미정" : dt);
-            dialog.dismiss();
-            openRoom(room);
-        }));
-        dialog.show();
+        RoomCreationDialog.show(this, this::openRoom);
     }
 
     private void joinRoom() {
@@ -142,6 +143,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     }
 
     private void openRoom(RoomStore.Room room) {
+        previewEmptyRooms = false;
         startActivity(new Intent(this, RoomActivity.class).putExtra(RoomActivity.EXTRA_ROOM, room.id));
     }
 
@@ -169,7 +171,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
             h.status.setBackgroundResource(done ? R.drawable.bg_pill_gray : R.drawable.bg_pill_blue);
             h.status.setTextColor(getColor(done ? R.color.gray_700 : R.color.blue_600));
             String count = done ? r.course.size() + "곳 확정" : "후보 " + r.candidates.size() + "곳";
-            h.meta.setText(r.date + " · " + count);
+            h.meta.setText(r.date + "\n" + r.members.size() + "명 참여 · " + count);
             Ui.fillStack(h.members, r.members, 26, 4);
             h.itemView.setOnClickListener(v -> openRoom(r));
             h.itemView.setContentDescription(r.name + ", " + r.status + ", " + h.meta.getText());

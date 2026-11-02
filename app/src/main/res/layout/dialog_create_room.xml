@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:paddingStart="24dp" android:paddingEnd="24dp"
+        android:paddingTop="8dp" android:paddingBottom="8dp">
+        <EditText android:id="@+id/create_room_name" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:hint="방 이름" android:inputType="textCapSentences"
+            android:maxLines="1" android:singleLine="true" android:imeOptions="actionDone" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/create_room_date"
+            style="@style/Widget.App.Button.Secondary" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="약속 날짜 선택" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/create_room_time"
+            style="@style/Widget.App.Button.Secondary" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="약속 시간 선택" />
+        <TextView android:id="@+id/create_room_error" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:textColor="@color/error_red" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

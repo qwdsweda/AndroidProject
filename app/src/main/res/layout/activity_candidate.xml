@@ -21,7 +21,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/back"
             android:src="@drawable/ic_arrow_back"
-            android:tint="@color/gray_900" />
+            app:tint="@color/gray_900" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -208,6 +208,6 @@
             android:padding="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_send"
-            android:tint="@color/white" />
+            app:tint="@color/white" />
     </LinearLayout>
 </LinearLayout>
