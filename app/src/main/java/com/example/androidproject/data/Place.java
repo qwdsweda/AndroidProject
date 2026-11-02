@@ -17,6 +17,8 @@ public class Place {
     public final String sourceNote;  // 원본 내용 요약
     public final long savedAt;
     public final String sourceId;
+    /** 위도·경도. 모르면 NaN. 장소 검색 API(서버) 결과로 채운다. 지도 SDK 핀 위치에 쓴다 */
+    public final double latitude, longitude;
 
     public Place(String id, String name, String branch, String region, String address,
                  String category, boolean wantToGo, boolean visited,
@@ -27,6 +29,15 @@ public class Place {
     public Place(String id, String name, String branch, String region, String address,
                  String category, boolean wantToGo, boolean visited, String source,
                  String sourceNote, long savedAt, String sourceId) {
+        this(id, name, branch, region, address, category, wantToGo, visited, source, sourceNote, savedAt, sourceId,
+                Double.NaN, Double.NaN);
+    }
+
+    public Place(String id, String name, String branch, String region, String address,
+                 String category, boolean wantToGo, boolean visited, String source,
+                 String sourceNote, long savedAt, String sourceId, double latitude, double longitude) {
+        this.latitude = latitude;
+        this.longitude = longitude;
         this.id = id;
         this.name = name;
         this.branch = branch;
@@ -39,6 +50,14 @@ public class Place {
         this.sourceNote = sourceNote;
         this.savedAt = savedAt;
         this.sourceId = sourceId;
+    }
+
+    public boolean hasLocation() { return !Double.isNaN(latitude) && !Double.isNaN(longitude); }
+
+    /** 좌표만 바꾼 복사본 */
+    public Place withLocation(double lat, double lng) {
+        return new Place(id, name, branch, region, address, category, wantToGo, visited, source, sourceNote,
+                savedAt, sourceId, lat, lng);
     }
 
     /** "상호 지점명" 형태의 표시 이름 */

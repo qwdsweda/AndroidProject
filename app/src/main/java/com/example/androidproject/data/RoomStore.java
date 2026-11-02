@@ -35,6 +35,8 @@ public final class RoomStore {
         public final String placeId, address;
         /** 지도 위 상대 위치 (0~1). 실제 좌표 대신 쓰는 시뮬레이션 값. TODO(지도): 위도·경도 필드로 교체 */
         public final float mapX, mapY;
+        /** 실제 위도·경도 (모르면 NaN). 보관함 장소에 좌표가 있으면 같이 가져온다 */
+        public double latitude = Double.NaN, longitude = Double.NaN;
         public final Set<String> voters = new LinkedHashSet<>();
         /** 재투표 표. 같은 업종 1위 동점일 때만 쓰고, 첫 투표(voters)는 그대로 둔다 */
         public final Set<String> revoters = new LinkedHashSet<>();
@@ -146,6 +148,24 @@ public final class RoomStore {
         bakery.voters.add("준상"); bakery.voters.add("용기"); bakery.voters.add("나"); bakery.time = "11:00";
         brunch.candidates.add(bakery); brunch.course.add(bakery.id); brunch.status = "확정";
         rooms.add(brunch);
+
+        // 재투표 시연용: 식당 두 곳이 2표 동점 → "투표 완료"를 누르면 재투표가 열린다
+        Room hapjeong = new Room("합정 저녁", appointment(2026, 11, 14, 18, 0), "HJ7R3");
+        hapjeong.members.add("나"); hapjeong.members.add("준상"); hapjeong.members.add("용기"); hapjeong.members.add("민지");
+        hapjeong.owner = "나";
+        hapjeong.status = "투표 중";
+        Candidate meat = new Candidate("숯불 정육식당", "식당", "합정동", "네이버 지도", "준상", 0.25f, 0.40f);
+        meat.voters.add("준상"); meat.voters.add("민지");
+        Candidate pasta2 = new Candidate("골목 파스타", "식당", "합정동", "인스타그램", "용기", 0.62f, 0.30f);
+        pasta2.voters.add("용기"); pasta2.voters.add("준상");
+        Candidate dessert = new Candidate("달빛 디저트", "카페", "망원동", "인스타그램", "민지", 0.78f, 0.55f);
+        dessert.voters.add("민지"); dessert.voters.add("용기"); dessert.voters.add("준상");
+        Candidate pub = new Candidate("한강 산책길", "야외", "망원한강공원", "카카오맵", "민지", 0.45f, 0.72f);
+        pub.voters.add("민지");
+        hapjeong.candidates.add(meat); hapjeong.candidates.add(pasta2); hapjeong.candidates.add(dessert); hapjeong.candidates.add(pub);
+        hapjeong.messages.add(new Comment("준상", "식당 두 곳이 2표씩이네요 ㅎㅎ", "17:02"));
+        hapjeong.messages.add(new Comment("민지", "투표 완료 누르면 재투표로 정해요!", "17:04"));
+        rooms.add(hapjeong);
     }
 
     public synchronized List<Room> rooms() { return new ArrayList<>(rooms); }
@@ -246,8 +266,33 @@ public final class RoomStore {
         Candidate c = new Candidate(place.displayName(), shortCategory(place.category),
                 place.region.isEmpty() ? place.address : place.region, place.source, "나", x, y,
                 place.id, place.address);
+        c.latitude = place.latitude; c.longitude = place.longitude;
         room.candidates.add(c);
         return c;
+    }
+
+    /** 후보를 내 보관함에 저장할 때 쓰는 장소 id. 같은 후보를 두 번 저장하지 않게 고정 값 */
+    public static String savedPlaceId(Candidate c) { return "cand-" + c.id; }
+
+    /**
+     * 후보 → 내 보관함 장소 ('가고 싶은 곳'). 후보에는 지점명이 따로 없어 이름 전체를 상호로 둔다.
+     * TODO(API): 서버 연결 뒤에는 후보의 장소 id로 보관함 저장 API를 부른다.
+     */
+    public static Place toPlace(Candidate c, Room room) {
+        return new Place(savedPlaceId(c), c.name, "", c.area, c.address, longCategory(c.category),
+                true, false, c.source.isEmpty() ? "약속방" : c.source,
+                "'" + room.name + "' 약속방 후보에서 저장 (" + c.addedBy + "님이 추가)",
+                System.currentTimeMillis(), "", c.latitude, c.longitude);
+    }
+
+    /** 약속방 짧은 업종 → 보관함 업종 이름 */
+    static String longCategory(String shortName) {
+        switch (shortName) {
+            case "식당": return "음식점";
+            case "전시": return "문화·전시";
+            case "야외": return "야외·관광";
+            default: return shortName;
+        }
     }
 
     /** 후보 삭제는 추가한 사람이나 방장만 (표시용 판단, 실제 권한 검사는 서버) */

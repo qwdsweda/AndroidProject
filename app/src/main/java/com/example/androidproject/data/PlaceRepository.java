@@ -36,7 +36,8 @@ public class PlaceRepository {
                 result.add(new Place(p.getString("id"), p.getString("name"), p.optString("branch"),
                         p.optString("region"), p.optString("address"), p.optString("category", "기타"),
                         p.optBoolean("want"), p.optBoolean("visited"), p.optString("source"),
-                        p.optString("note"), p.optLong("savedAt"), p.optString("sourceId")));
+                        p.optString("note"), p.optLong("savedAt"), p.optString("sourceId"),
+                        p.optDouble("lat", Double.NaN), p.optDouble("lng", Double.NaN)));
             }
         } catch (JSONException e) { throw new IllegalStateException("보관함을 읽지 못했어요. 저장된 자료는 유지돼요.", e); }
         Collections.sort(result, (a,b) -> Long.compare(b.savedAt, a.savedAt));
@@ -79,10 +80,15 @@ public class PlaceRepository {
     private void writePlaces(List<Place> places) {
         JSONArray array = new JSONArray();
         try {
-            for (Place p : places) array.put(new JSONObject().put("id", p.id).put("name", p.name)
+            for (Place p : places) {
+                JSONObject o = new JSONObject().put("id", p.id).put("name", p.name)
                     .put("branch", p.branch).put("region", p.region).put("address", p.address)
                     .put("category", p.category).put("want", p.wantToGo).put("visited", p.visited)
-                    .put("source", p.source).put("note", p.sourceNote).put("savedAt", p.savedAt).put("sourceId", p.sourceId));
+                    .put("source", p.source).put("note", p.sourceNote).put("savedAt", p.savedAt).put("sourceId", p.sourceId);
+                // 좌표는 있을 때만 (JSON은 NaN을 저장할 수 없다)
+                if (p.hasLocation()) o.put("lat", p.latitude).put("lng", p.longitude);
+                array.put(o);
+            }
         } catch (JSONException e) { throw new IllegalStateException("장소 정보를 저장하지 못했어요.", e); }
         if (!prefs.edit().putString("places", array.toString()).commit())
             throw new IllegalStateException("저장 공간을 확인한 뒤 다시 시도해 주세요.");

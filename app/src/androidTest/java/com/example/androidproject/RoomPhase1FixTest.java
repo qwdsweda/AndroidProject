@@ -208,6 +208,70 @@ public class RoomPhase1FixTest {
         launched = null;
     }
 
+    @Test public void seededHapjeongRoomOpensRevote() {
+        RoomStore.Room room = RoomStore.get().join("HJ7R3");
+        assertNotNull("재투표 시연용 예시 방", room);
+        assertEquals("나", room.owner);
+        RoomStore.Draft draft = RoomStore.get().draftCourse(room);
+        assertEquals(2, draft.ties.get("식당").size());
+        assertEquals("재투표 중", room.status);
+        assertTrue(room.course.isEmpty());
+    }
+
+    @Test public void candidateCanBeSavedToMyArchive() {
+        com.example.androidproject.data.PlaceRepository repo = new com.example.androidproject.data.PlaceRepository(context);
+        RoomStore.Room room = RoomStore.get().join("SS24K");
+        RoomStore.Candidate cand = room.candidates.get(1);          // 한솥 국밥 (식당, 용기님이 추가)
+        cand.latitude = 37.5446; cand.longitude = 127.0557;
+        Place saved = RoomStore.toPlace(cand, room);
+        try {
+            repo.save(saved);
+            Place read = repo.find(RoomStore.savedPlaceId(cand));
+            assertNotNull(read);
+            assertEquals(cand.name, read.name);
+            assertEquals("음식점", read.category);
+            assertTrue(read.wantToGo);
+            assertFalse(read.visited);
+            assertTrue(read.sourceNote.contains("성수 나들이"));
+            assertEquals(37.5446, read.latitude, 1e-9);
+            assertEquals(127.0557, read.longitude, 1e-9);
+            // 같은 후보는 같은 id라 두 번 저장해도 한 장
+            repo.save(RoomStore.toPlace(cand, room));
+            int same = 0;
+            for (Place p : repo.getMyPlaces()) if (p.id.equals(saved.id)) same++;
+            assertEquals(1, same);
+        } finally {
+            repo.delete(saved.id);
+            cand.latitude = Double.NaN; cand.longitude = Double.NaN;
+        }
+    }
+
+    @Test public void placeWithoutLocationStaysWithoutLocation() {
+        com.example.androidproject.data.PlaceRepository repo = new com.example.androidproject.data.PlaceRepository(context);
+        Place plain = place("loc-none", "좌표 없는 곳", "카페");
+        try {
+            repo.save(plain);
+            assertFalse(repo.find("loc-none").hasLocation());
+            repo.save(plain.withLocation(37.55, 126.92));
+            assertTrue(repo.find("loc-none").hasLocation());
+        } finally { repo.delete("loc-none"); }
+    }
+
+    @Test public void mapProjectionKeepsNorthUpAndFallsBack() {
+        java.util.List<com.example.androidproject.ui.map.MapPin> pins = new java.util.ArrayList<>();
+        pins.add(new com.example.androidproject.ui.map.MapPin("north", 37.56, 126.97, 0.1f, 0.1f, true, null));
+        pins.add(new com.example.androidproject.ui.map.MapPin("south-east", 37.50, 127.05, 0.2f, 0.2f, true, null));
+        float[][] xy = com.example.androidproject.ui.map.MapProjection.fit(pins);
+        assertTrue("북쪽이 위", xy[0][1] < xy[1][1]);
+        assertTrue("동쪽이 오른쪽", xy[0][0] < xy[1][0]);
+        for (float[] p : xy) { assertTrue(p[0] >= 0.08f - 1e-4 && p[0] <= 0.92f + 1e-4); assertTrue(p[1] >= 0.10f - 1e-4 && p[1] <= 0.76f + 1e-4); }
+        // 하나라도 좌표가 없으면 전부 예시 위치
+        pins.add(new com.example.androidproject.ui.map.MapPin("none", Double.NaN, Double.NaN, 0.3f, 0.4f, true, null));
+        xy = com.example.androidproject.ui.map.MapProjection.fit(pins);
+        assertEquals(0.1f, xy[0][0], 1e-6);
+        assertEquals(0.4f, xy[2][1], 1e-6);
+    }
+
     private static Place place(String id, String name, String category) {
         return new Place(id, name, "", "서울", name + " 주소 (예시)", category, true, false, "직접 입력", "");
     }

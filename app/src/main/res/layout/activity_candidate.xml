@@ -190,6 +190,17 @@
                 android:text="일정에 넣기"
                 android:textColor="@color/blue_600"
                 android:textSize="14sp" />
+
+            <!-- 다른 사람이 올린 후보를 내 개인 보관함(가고 싶은 곳)으로 -->
+            <TextView
+                android:id="@+id/detail_save"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:text="내 보관함에 저장"
+                android:textColor="@color/blue_600"
+                android:textSize="14sp" />
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

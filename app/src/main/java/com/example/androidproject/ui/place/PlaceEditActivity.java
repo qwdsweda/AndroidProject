@@ -58,6 +58,9 @@ public class PlaceEditActivity extends FormActivity {
             Place place=new Place(original==null?UUID.randomUUID().toString():original.id,value(name),value(branch),value(region),value(address),
                 category.getSelectedItem().toString(),want.isChecked(),visited.isChecked(),source,value(note),
                 original==null?System.currentTimeMillis():original.savedAt,sourceId==null?(original==null?"":original.sourceId):sourceId);
+            // 주소가 그대로면 기존 좌표를 유지한다 (주소가 바뀌면 좌표도 다시 받아야 하므로 버린다)
+            if(original!=null&&original.hasLocation()&&original.address.equals(place.address))
+                place=place.withLocation(original.latitude,original.longitude);
             repo.save(place);linkAndFinish(place);
         }catch(Exception e){error(e);}
     }

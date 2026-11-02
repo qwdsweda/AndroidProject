@@ -121,7 +121,7 @@ public class RoomActivity extends AppCompatActivity {
         emptyView = findViewById(R.id.room_empty);
 
         map = findViewById(R.id.room_map);
-        map.setOnPinClick(c -> { selectedPin = c.id; renderMap(); });
+        map.setOnCandidateClick(c -> { selectedPin = c.id; renderMap(); });
         mapCard = findViewById(R.id.map_card);
         mapRank = findViewById(R.id.map_card_rank);
         mapName = findViewById(R.id.map_card_name);

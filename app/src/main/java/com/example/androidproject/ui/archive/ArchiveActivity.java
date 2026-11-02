@@ -13,6 +13,7 @@ import com.example.androidproject.common.SimpleTextWatcher;
 import com.example.androidproject.ui.place.PlaceDetailActivity;
 import com.example.androidproject.ui.share.ShareReceiveActivity;
 import com.example.androidproject.ui.share.PendingSourcesActivity;
+import com.example.androidproject.ui.map.MapPin;
 import com.example.androidproject.ui.room.RouteMapView;
 
 import androidx.activity.EdgeToEdge;
@@ -98,7 +99,7 @@ public class ArchiveActivity extends AppCompatActivity {
         mapTag = findViewById(R.id.archive_map_tag);
         mapName = findViewById(R.id.archive_map_name);
         mapMeta = findViewById(R.id.archive_map_meta);
-        map.setOnPinIdClick(id -> { selectedPlace = id; renderMap(new ArrayList<>(mapPlaces)); });
+        map.setOnPinClick(pin -> { selectedPlace = pin.id; renderMap(new ArrayList<>(mapPlaces)); });
         mapCard.setOnClickListener(v -> { Place p = find(selectedPlace); if (p != null) showDetail(p); });
         findViewById(R.id.archive_view_list).setOnClickListener(v -> { mapMode = false; render(); });
         findViewById(R.id.archive_view_map).setOnClickListener(v -> { mapMode = true; render(); });
@@ -178,10 +179,10 @@ public class ArchiveActivity extends AppCompatActivity {
         mapPlaces.addAll(shown);
         if (shown.isEmpty()) { map.showPins(new ArrayList<>(), false, null); mapCard.setVisibility(View.GONE); return; }
         if (find(selectedPlace) == null) selectedPlace = shown.get(0).id;
-        List<RouteMapView.Pin> pins = new ArrayList<>();
+        List<MapPin> pins = new ArrayList<>();
         for (Place p : shown) {
             float[] xy = mapPosition(p);
-            pins.add(new RouteMapView.Pin(p.id, xy[0], xy[1], p.wantToGo || !p.visited));
+            pins.add(new MapPin(p.id, p.latitude, p.longitude, xy[0], xy[1], p.wantToGo || !p.visited, p));
         }
         map.showPins(pins, false, selectedPlace);
         Place p = find(selectedPlace);
@@ -194,8 +195,8 @@ public class ArchiveActivity extends AppCompatActivity {
     }
 
     /**
-     * ⚠ 시뮬레이션 위치. 장소에 좌표가 아직 없어서 id로 늘 같은 자리(0~1)를 만든다.
-     * TODO(지도): Place에 위도·경도가 생기면 지도 SDK 마커로 교체.
+     * ⚠ 예시 위치. 좌표(위도·경도)가 없는 장소는 id로 늘 같은 자리(0~1)를 만든다.
+     * 보관함의 모든 장소에 좌표가 있으면 RouteMapView가 이 값 대신 실제 상대 위치로 찍는다.
      */
     static float[] mapPosition(Place p) {
         int h = (p.id + "|" + p.address).hashCode();
