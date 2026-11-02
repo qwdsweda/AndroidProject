@@ -24,22 +24,19 @@
             android:paddingStart="@dimen/space_5"
             android:paddingEnd="@dimen/space_2">
 
-            <ImageView
-                android:layout_width="22dp"
-                android:layout_height="22dp"
-                android:importantForAccessibility="no"
-                android:src="@drawable/ic_place" />
-
+            <!-- 로고: 한글 워드마크 (Bagel Fat One, OFL) -->
             <TextView
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
                 android:layout_weight="1"
-                android:letterSpacing="-0.03"
-                android:text="모아가"
-                android:textColor="@color/gray_900"
-                android:textSize="18sp"
-                android:textStyle="bold" />
+                android:contentDescription="모아밥"
+                android:fontFamily="@font/bagel_fat_one"
+                app:fontFamily="@font/bagel_fat_one"
+                android:includeFontPadding="false"
+                android:letterSpacing="-0.02"
+                android:text="모아밥"
+                android:textColor="@color/blue_600"
+                android:textSize="24sp" />
 
             <ImageButton
                 android:id="@+id/main_menu"
