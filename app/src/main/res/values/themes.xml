@@ -135,6 +135,26 @@
         <item name="android:textColor">@color/gray_900</item>
     </style>
 
+    <!-- 날짜 선택(MaterialDatePicker): 흰 바탕, 진한 글자, 선택만 파란 원 -->
+    <style name="ThemeOverlay.App.DatePicker" parent="ThemeOverlay.Material3.MaterialCalendar">
+        <item name="colorPrimary">@color/blue_600</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSurface">@color/white</item>
+        <item name="colorSurfaceContainerHigh">@color/white</item>
+        <item name="colorOnSurface">@color/gray_900</item>
+        <item name="colorOnSurfaceVariant">@color/gray_700</item>
+        <item name="colorOutline">@color/gray_100</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.App.Button.Text</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.App.Button.Text.Gray</item>
+    </style>
+
+    <!-- 시간 휠: 글자 진하게, 구분선은 옅은 회색 -->
+    <style name="ThemeOverlay.App.NumberPicker" parent="">
+        <item name="android:textColorPrimary">@color/gray_900</item>
+        <item name="android:textColorSecondary">@color/gray_500</item>
+        <item name="android:colorControlNormal">@color/gray_100</item>
+    </style>
+
     <!-- 흰 카드 (shadow-sm 대신 아주 옅은 elevation) -->
     <style name="Widget.App.Card" parent="Widget.Material3.CardView.Elevated">
         <item name="cardCornerRadius">@dimen/radius_lg</item>

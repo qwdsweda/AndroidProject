@@ -147,6 +147,25 @@
             android:layout_height="match_parent"
             android:orientation="vertical">
 
+            <!-- 재투표 안내: 같은 업종 1위가 동점일 때만 -->
+            <TextView
+                android:id="@+id/room_revote_banner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_5"
+                android:layout_marginTop="@dimen/space_3"
+                android:layout_marginEnd="@dimen/space_5"
+                android:background="@drawable/bg_gray_box"
+                android:backgroundTint="@color/blue_50"
+                android:lineSpacingExtra="2dp"
+                android:paddingStart="14dp"
+                android:paddingTop="12dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="12dp"
+                android:textColor="@color/blue_600"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

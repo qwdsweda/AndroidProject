@@ -22,6 +22,24 @@
             android:contentDescription="@string/back"
             android:src="@drawable/ic_arrow_back"
             app:tint="@color/gray_900" />
+
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+
+        <!-- 추가한 사람·방장에게만 보인다 -->
+        <TextView
+            android:id="@+id/cand_delete"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginEnd="@dimen/space_3"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="후보 삭제"
+            android:textColor="@color/gray_500"
+            android:textSize="14sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView

@@ -94,6 +94,124 @@ public class RoomPhase1FixTest {
         assertEquals("연남동 2번지 (예시)", room.candidates.get(1).address);
     }
 
+    @Test public void removingCandidateClearsCourseAndUnconfirms() {
+        RoomStore store = RoomStore.get();
+        RoomStore.Room room = newRoom("삭제 검수");
+        Place a = new Place("rm-a", "삭제 카페", "", "서울", "성수동 9번지 (예시)", "카페", true, false, "직접 입력", "");
+        Place b = new Place("rm-b", "삭제 식당", "", "서울", "성수동 10번지 (예시)", "음식점", true, false, "직접 입력", "");
+        RoomStore.Candidate ca = store.addFromPlace(room, a), cb = store.addFromPlace(room, b);
+        assertTrue(RoomStore.canRemove(room, ca));          // 내가 만든 방, 내가 추가
+        room.course.add(ca.id); room.course.add(cb.id);
+        store.confirm(room);
+        assertTrue("코스에 있던 후보를 지우면 확정이 풀린다", store.removeCandidate(room, ca));
+        assertFalse(room.candidates.contains(ca));
+        assertFalse(room.course.contains(ca.id));
+        assertEquals(1, room.course.size());
+        assertNotEquals("확정", room.status);
+        assertFalse("이미 지운 후보", store.removeCandidate(room, ca));
+        assertNull("지운 장소는 다시 추가할 수 있다", store.findSame(room, a));
+
+        // 남이 만든 방에서 남이 추가한 후보는 지울 수 없다
+        RoomStore.Room seongsu = store.join("SS24K");
+        assertFalse(RoomStore.canRemove(seongsu, seongsu.candidates.get(0)));
+    }
+
+    @Test public void draftCoursePicksOnePerCategory() {
+        RoomStore store = RoomStore.get();
+        RoomStore.Room room = newRoom("업종별 코스 검수");
+        RoomStore.Candidate cafe = store.addFromPlace(room, place("dc-1", "카페 하나", "카페"));
+        RoomStore.Candidate foodA = store.addFromPlace(room, place("dc-2", "식당 에이", "음식점"));
+        RoomStore.Candidate foodB = store.addFromPlace(room, place("dc-3", "식당 비", "음식점"));
+        RoomStore.Candidate foodC = store.addFromPlace(room, place("dc-4", "식당 씨", "음식점"));
+        RoomStore.Candidate art = store.addFromPlace(room, place("dc-5", "전시 하나", "문화·전시"));
+        cafe.voters.add("민지");
+        foodA.voters.add("민지"); foodA.voters.add("준상");
+        foodB.voters.add("민지"); foodB.voters.add("준상"); foodB.voters.add("용기");   // 식당 1위
+        foodC.voters.add("용기");
+        // art 는 표 없음 → 코스에 안 들어감
+
+        java.util.List<RoomStore.Candidate> skipped = store.draftCourse(room).skipped;
+        assertEquals("식당 1위 → 카페 순", java.util.Arrays.asList(foodB.id, cafe.id), room.course);
+        assertEquals("12:00", foodB.time);
+        assertEquals("13:30", cafe.time);
+        assertEquals(2, skipped.size());
+        assertTrue(skipped.contains(foodA) && skipped.contains(foodC));
+        assertFalse(room.course.contains(art.id));
+    }
+
+    @Test public void tiedTopInCategoryOpensRevote() throws Exception {
+        RoomStore store = RoomStore.get();
+        RoomStore.Room room = newRoom("재투표 검수");
+        RoomStore.Candidate cafe = store.addFromPlace(room, place("rv-1", "카페 하나", "카페"));
+        RoomStore.Candidate foodA = store.addFromPlace(room, place("rv-2", "식당 에이", "음식점"));
+        RoomStore.Candidate foodB = store.addFromPlace(room, place("rv-3", "식당 비", "음식점"));
+        RoomStore.Candidate foodC = store.addFromPlace(room, place("rv-4", "식당 씨", "음식점"));
+        cafe.voters.add("민지");
+        foodA.voters.add("민지"); foodA.voters.add("준상");
+        foodB.voters.add("용기"); foodB.voters.add("준상");      // 식당 A·B 2표 동점
+        foodC.voters.add("용기");
+
+        RoomStore.Draft first = store.draftCourse(room);
+        assertTrue("동점이면 코스를 만들지 않는다", room.course.isEmpty());
+        assertEquals("재투표 중", room.status);
+        assertEquals(java.util.Arrays.asList(foodA, foodB), first.ties.get("식당"));
+        assertFalse("동점 아닌 업종은 재투표 안 함", first.ties.containsKey("카페"));
+        assertTrue(room.inRevote(foodA) && room.inRevote(foodB));
+        assertFalse(room.inRevote(foodC));
+
+        // 재투표: 동점 후보만, 업종마다 한 곳만
+        assertFalse(store.toggleVote(room, foodC));
+        assertFalse(store.toggleVote(room, cafe));
+        assertTrue(store.toggleVote(room, foodA));
+        assertTrue(store.toggleVote(room, foodB));               // A → B 로 바꾸기
+        assertFalse(foodA.revoters.contains("나"));
+        assertTrue(foodB.revoters.contains("나"));
+        assertEquals("첫 투표 표는 그대로", 2, foodA.voters.size());
+        screenshotRoom(room, "revote");
+
+        // 다른 사람도 다시 골랐다고 치고 또 동점 → 한 번 더
+        foodA.revoters.add("민지");
+        RoomStore.Draft again = store.draftCourse(room);
+        assertTrue(again.tiedAgain);
+        assertTrue(room.course.isEmpty());
+        assertTrue("재투표 표는 비우고 다시", foodA.revoters.isEmpty() && foodB.revoters.isEmpty());
+
+        // 이번엔 B가 이긴다
+        foodB.revoters.add("나"); foodB.revoters.add("민지"); foodA.revoters.add("준상");
+        RoomStore.Draft done = store.draftCourse(room);
+        assertTrue(done.ties.isEmpty());
+        assertFalse(room.inRevote());
+        assertEquals("투표 중", room.status);
+        assertEquals(java.util.Arrays.asList(foodB.id, cafe.id), room.course);
+        assertTrue(done.skipped.contains(foodA) && done.skipped.contains(foodC));
+    }
+
+    /** 재투표 화면을 띄워 검증 앱 폴더에 캡처를 남긴다 (adb pull 용) */
+    private void screenshotRoom(RoomStore.Room room, String name) throws Exception {
+        Intent intent = new Intent(context, RoomActivity.class)
+                .putExtra(RoomActivity.EXTRA_ROOM, room.id).putExtra(RoomActivity.EXTRA_TAB, 0)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        launched = instrumentation.startActivitySync(intent);
+        instrumentation.waitForIdleSync();
+        instrumentation.runOnMainSync(() -> {
+            assertEquals(View.VISIBLE, launched.findViewById(R.id.room_revote_banner).getVisibility());
+            assertEquals("재투표 완료", ((TextView) launched.findViewById(R.id.action_primary)).getText().toString());
+        });
+        Thread.sleep(400);
+        // 테스트 앱은 끝나면 지워지므로 셸 권한으로 /sdcard 에 남긴다
+        android.os.ParcelFileDescriptor pfd = instrumentation.getUiAutomation()
+                .executeShellCommand("screencap -p /sdcard/verify_" + name + ".png");
+        try (java.io.InputStream in = new android.os.ParcelFileDescriptor.AutoCloseInputStream(pfd)) {
+            while (in.read() != -1) { /* 끝날 때까지 기다린다 */ }
+        }
+        instrumentation.runOnMainSync(launched::finish);
+        launched = null;
+    }
+
+    private static Place place(String id, String name, String category) {
+        return new Place(id, name, "", "서울", name + " 주소 (예시)", category, true, false, "직접 입력", "");
+    }
+
     @Test public void participantMenuIsReachable() {
         RoomStore.Room sample = RoomStore.get().join("SS24K");
         assertEquals("준상", sample.owner);

@@ -1,7 +1,5 @@
 package com.example.androidproject.ui.main;
 
-import android.app.DatePickerDialog;
-import android.app.TimePickerDialog;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.EditText;
@@ -11,6 +9,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.example.androidproject.R;
+import com.example.androidproject.common.AppPickers;
 import com.example.androidproject.data.RoomStore;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
@@ -32,21 +31,26 @@ final class RoomCreationDialog {
         selected.set(Calendar.SECOND, 0);
         selected.set(Calendar.MILLISECOND, 0);
         boolean[] picked = {false, false};
-        date.setOnClickListener(v -> new DatePickerDialog(activity, (picker, year, month, day) -> {
-            selected.set(Calendar.YEAR, year);
-            selected.set(Calendar.MONTH, month);
-            selected.set(Calendar.DAY_OF_MONTH, day);
-            picked[0] = true;
-            date.setText(new SimpleDateFormat("yyyy.MM.dd (E)", Locale.KOREA).format(selected.getTime()));
-            error.setVisibility(View.GONE);
-        }, selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH)).show());
-        time.setOnClickListener(v -> new TimePickerDialog(activity, (picker, hour, minute) -> {
-            selected.set(Calendar.HOUR_OF_DAY, hour);
-            selected.set(Calendar.MINUTE, minute);
-            picked[1] = true;
-            time.setText(String.format(Locale.KOREA, "%02d:%02d", hour, minute));
-            error.setVisibility(View.GONE);
-        }, selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), true).show());
+        // 시간을 아직 안 골랐으면 휠은 낮 12시에서 시작한다
+        if (!picked[1]) { selected.set(Calendar.HOUR_OF_DAY, 12); selected.set(Calendar.MINUTE, 0); }
+        date.setOnClickListener(v -> AppPickers.pickDate(activity, "약속 날짜",
+                selected.get(Calendar.YEAR), selected.get(Calendar.MONTH), selected.get(Calendar.DAY_OF_MONTH),
+                (year, month, day) -> {
+                    selected.set(Calendar.YEAR, year);
+                    selected.set(Calendar.MONTH, month);
+                    selected.set(Calendar.DAY_OF_MONTH, day);
+                    picked[0] = true;
+                    date.setText(new SimpleDateFormat("yyyy.MM.dd (E)", Locale.KOREA).format(selected.getTime()));
+                    error.setVisibility(View.GONE);
+                }));
+        time.setOnClickListener(v -> AppPickers.pickTime(activity, "약속 시간",
+                selected.get(Calendar.HOUR_OF_DAY), selected.get(Calendar.MINUTE), (hour, minute) -> {
+                    selected.set(Calendar.HOUR_OF_DAY, hour);
+                    selected.set(Calendar.MINUTE, minute);
+                    picked[1] = true;
+                    time.setText(AppPickers.formatKorean(hour, minute));
+                    error.setVisibility(View.GONE);
+                }));
         AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle("약속 만들기")
                 .setMessage("방 이름과 약속 날짜·시간을 모두 정해 주세요")

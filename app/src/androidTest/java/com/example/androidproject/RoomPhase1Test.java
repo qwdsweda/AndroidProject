@@ -195,10 +195,11 @@ public class RoomPhase1Test {
         ui(() -> name.setText("일시 입력 검수"));
         click("android:id/button1");
         assertTrue(((TextView) windowView(resource(R.id.create_room_error))).getText().toString().contains("날짜"));
-        click(resource(R.id.create_room_date)); click("android:id/button1");
+        // 날짜는 Material 달력(확인 = confirm_button), 시간은 휠 바텀시트(확인 = time_ok)
+        click(resource(R.id.create_room_date)); click(resource(com.google.android.material.R.id.confirm_button));
         click("android:id/button1");
         assertTrue(((TextView) windowView(resource(R.id.create_room_error))).getText().toString().contains("시간"));
-        click(resource(R.id.create_room_time)); click("android:id/button1");
+        click(resource(R.id.create_room_time)); click(resource(R.id.time_ok));
         Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(RoomActivity.class.getName(), null, false);
         try {
             click("android:id/button1");

@@ -36,6 +36,8 @@ public final class RoomStore {
         /** 지도 위 상대 위치 (0~1). 실제 좌표 대신 쓰는 시뮬레이션 값. TODO(지도): 위도·경도 필드로 교체 */
         public final float mapX, mapY;
         public final Set<String> voters = new LinkedHashSet<>();
+        /** 재투표 표. 같은 업종 1위 동점일 때만 쓰고, 첫 투표(voters)는 그대로 둔다 */
+        public final Set<String> revoters = new LinkedHashSet<>();
         public final List<Comment> comments = new ArrayList<>();
         public String time = "";
         Candidate(String name, String category, String area, String source, String addedBy, float mapX, float mapY) {
@@ -66,6 +68,16 @@ public final class RoomStore {
         public final List<Comment> messages = new ArrayList<>();
         /** 코스에 넣은 후보 id, 방문 순서대로 */
         public final List<String> course = new ArrayList<>();
+        /** 재투표 중인 업종 → 동점 후보 id들. 비어 있으면 재투표 아님 */
+        public final java.util.Map<String, List<String>> revote = new java.util.LinkedHashMap<>();
+        /** 재투표로 정해진 업종 → 후보 id. 코스 초안을 만들면 비운다 */
+        final java.util.Map<String, String> revoteWinners = new java.util.LinkedHashMap<>();
+
+        public boolean inRevote() { return !revote.isEmpty(); }
+        public boolean inRevote(Candidate c) {
+            List<String> ids = revote.get(c.category);
+            return ids != null && ids.contains(c.id);
+        }
         Room(String name, long appointmentAtMillis, String code) {
             this.id = UUID.randomUUID().toString(); this.name = name; this.code = code;
             this.appointmentAtMillis = appointmentAtMillis;
@@ -192,9 +204,26 @@ public final class RoomStore {
         return null;
     }
 
-    public synchronized void toggleVote(Room room, Candidate c) {
+    /**
+     * 내 투표 켜기/끄기. 재투표 중에는 동점 후보만, 업종마다 한 곳만 고를 수 있다.
+     * @return 반영했으면 true (재투표 중 동점이 아닌 후보를 누르면 false)
+     */
+    public synchronized boolean toggleVote(Room room, Candidate c) {
+        if (room.inRevote()) {
+            if (!room.inRevote(c)) return false;
+            if (c.revoters.remove("나")) return true;
+            for (String id : room.revote.get(c.category)) { Candidate o = room.candidate(id); if (o != null) o.revoters.remove("나"); }
+            c.revoters.add("나");
+            return true;
+        }
         if (!c.voters.remove("나")) c.voters.add("나");
         if ("후보 모으는 중".equals(room.status)) room.status = "투표 중";
+        return true;
+    }
+
+    /** 화면에 보여 줄 표: 재투표 중인 후보는 재투표 표, 아니면 첫 투표 표 */
+    public static Set<String> shownVoters(Room room, Candidate c) {
+        return room.inRevote(c) ? c.revoters : c.voters;
     }
 
     /** 이미 같은 장소가 후보에 있으면 그 후보, 없으면 null */
@@ -219,6 +248,29 @@ public final class RoomStore {
                 place.id, place.address);
         room.candidates.add(c);
         return c;
+    }
+
+    /** 후보 삭제는 추가한 사람이나 방장만 (표시용 판단, 실제 권한 검사는 서버) */
+    public static boolean canRemove(Room room, Candidate c) {
+        return "나".equals(c.addedBy) || "나".equals(room.owner);
+    }
+
+    /**
+     * 후보를 지운다. 받은 표·의견도 함께 사라지고 코스에서도 빠진다.
+     * @return 코스에 있던 후보라서 확정이 풀렸으면 true
+     */
+    public synchronized boolean removeCandidate(Room room, Candidate c) {
+        if (!room.candidates.remove(c)) return false;
+        boolean inCourse = room.course.remove(c.id);
+        // 재투표 후보였다면 빼고, 한 곳만 남으면 그곳으로 정한다
+        List<String> tied = room.revote.get(c.category);
+        if (tied != null && tied.remove(c.id) && tied.size() <= 1) {
+            if (tied.size() == 1) room.revoteWinners.put(c.category, tied.get(0));
+            room.revote.remove(c.category);
+            if (!room.inRevote()) room.status = "투표 중";
+        }
+        if (room.candidates.isEmpty() && "투표 중".equals(room.status)) room.status = "후보 모으는 중";
+        return inCourse && unconfirm(room);
     }
 
     public synchronized boolean addComment(Candidate c, String text, String nickname) {
@@ -260,16 +312,102 @@ public final class RoomStore {
         return value.getTimeInMillis();
     }
 
-    /** 투표 결과로 코스 초안 만들기: 표를 받은 후보를 득표순으로 (최대 4곳) */
-    public synchronized void draftCourse(Room room) {
-        if (!room.course.isEmpty()) return;
-        String[] times = {"12:00", "13:30", "15:30", "18:00"};
-        int i = 0;
-        for (Candidate c : room.ranked()) {
-            if (c.voters.isEmpty() || i >= 4) break;
+    /** 코스 초안 시간 칸. 업종 순서대로 앞에서부터 채운다 */
+    private static final String[] COURSE_TIMES = {"12:00", "13:30", "15:00", "16:30", "18:00", "19:30"};
+
+    /** 투표 마감 결과 */
+    public static final class Draft {
+        /** 1위가 동점이라 재투표할 업종 → 동점 후보. 비어 있지 않으면 코스를 만들지 않았다 */
+        public final java.util.Map<String, List<Candidate>> ties = new java.util.LinkedHashMap<>();
+        /** 같은 업종이라 코스에서 빠진, 표를 받은 후보 (안내용) */
+        public final List<Candidate> skipped = new ArrayList<>();
+        /** 재투표를 했는데 또 동점이면 true */
+        public boolean tiedAgain;
+    }
+
+    /**
+     * 투표를 마감하고 코스 초안을 만든다: <b>업종별로 표를 가장 많이 받은 한 곳씩</b>.
+     * 같은 업종 1위가 동점이면 코스를 만들지 않고 그 후보들만 놓고 <b>재투표</b>를 연다.
+     * 재투표 중에 부르면 재투표 표를 세어 1위를 정하고, 또 동점이면 남은 후보로 다시 재투표한다.
+     * 순서는 식당 → 전시·야외·쇼핑·기타 → 카페 (밥 먹고 둘러본 뒤 카페).
+     */
+    public synchronized Draft draftCourse(Room room) {
+        Draft out = new Draft();
+        if (!room.course.isEmpty()) return out;
+
+        if (room.inRevote()) {
+            for (String cat : new ArrayList<>(room.revote.keySet())) {
+                List<Candidate> tied = new ArrayList<>();
+                for (String id : room.revote.get(cat)) { Candidate c = room.candidate(id); if (c != null) tied.add(c); }
+                List<Candidate> top = topBy(tied, true);
+                if (top.size() == 1) { room.revoteWinners.put(cat, top.get(0).id); room.revote.remove(cat); continue; }
+                // 아무도 안 골랐으면 그대로, 일부만 동점이면 그 후보들로 좁혀 다시
+                List<Candidate> next = top.isEmpty() ? tied : top;
+                List<String> ids = new ArrayList<>();
+                for (Candidate c : next) { ids.add(c.id); c.revoters.clear(); }
+                room.revote.put(cat, ids);
+                out.ties.put(cat, next);
+                out.tiedAgain = true;
+            }
+            if (!out.ties.isEmpty()) return out;
+            room.status = "투표 중";
+        }
+
+        // 업종별 1위 찾기 (재투표로 정해진 업종은 그 결과)
+        java.util.Map<String, List<Candidate>> byCat = new java.util.LinkedHashMap<>();
+        for (Candidate c : room.candidates) {
+            List<Candidate> l = byCat.get(c.category);
+            if (l == null) { l = new ArrayList<>(); byCat.put(c.category, l); }
+            l.add(c);
+        }
+        List<Candidate> picks = new ArrayList<>();
+        for (java.util.Map.Entry<String, List<Candidate>> e : byCat.entrySet()) {
+            String winnerId = room.revoteWinners.get(e.getKey());
+            Candidate winner = winnerId == null ? null : room.candidate(winnerId);
+            if (winner == null) {
+                List<Candidate> top = topBy(e.getValue(), false);
+                if (top.isEmpty()) continue;                         // 이 업종은 표가 없다
+                if (top.size() > 1) { out.ties.put(e.getKey(), top); continue; }
+                winner = top.get(0);
+            }
+            picks.add(winner);
+            for (Candidate c : e.getValue()) if (c != winner && !c.voters.isEmpty()) out.skipped.add(c);
+        }
+        if (!out.ties.isEmpty()) {
+            for (java.util.Map.Entry<String, List<Candidate>> e : out.ties.entrySet()) {
+                List<String> ids = new ArrayList<>();
+                for (Candidate c : e.getValue()) { ids.add(c.id); c.revoters.clear(); }
+                room.revote.put(e.getKey(), ids);
+            }
+            room.status = "재투표 중";
+            out.skipped.clear();
+            return out;
+        }
+        room.revoteWinners.clear();
+        Collections.sort(picks, (a, b) -> courseOrder(a.category) - courseOrder(b.category));
+        for (int i = 0; i < picks.size() && i < COURSE_TIMES.length; i++) {
+            Candidate c = picks.get(i);
             room.course.add(c.id);
-            if (c.time.isEmpty()) c.time = times[i];
-            i++;
+            if (c.time.isEmpty()) c.time = COURSE_TIMES[i];
+        }
+        return out;
+    }
+
+    /** 표가 가장 많은 후보들 (표가 0이면 빈 목록). revote=true 면 재투표 표로 센다 */
+    private static List<Candidate> topBy(List<Candidate> list, boolean revote) {
+        int max = 0;
+        for (Candidate c : list) max = Math.max(max, (revote ? c.revoters : c.voters).size());
+        List<Candidate> top = new ArrayList<>();
+        if (max == 0) return top;
+        for (Candidate c : list) if ((revote ? c.revoters : c.voters).size() == max) top.add(c);
+        return top;
+    }
+
+    private static int courseOrder(String category) {
+        switch (shortCategory(category)) {
+            case "식당": return 0;
+            case "카페": return 2;
+            default: return 1;
         }
     }
 

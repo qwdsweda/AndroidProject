@@ -58,7 +58,10 @@ public class CandidateActivity extends AppCompatActivity {
         voteBtn = findViewById(R.id.detail_vote);
         voteCheck = findViewById(R.id.detail_vote_check);
         voteText = findViewById(R.id.detail_vote_text);
-        voteBtn.setOnClickListener(v -> { RoomStore.get().toggleVote(room, cand); renderVote(); });
+        voteBtn.setOnClickListener(v -> {
+            if (!RoomStore.get().toggleVote(room, cand)) { snack("재투표 중에는 동점인 후보만 고를 수 있어요"); return; }
+            renderVote();
+        });
 
         comments = findViewById(R.id.detail_comments);
         scroll = findViewById(R.id.cand_scroll);
@@ -75,6 +78,14 @@ public class CandidateActivity extends AppCompatActivity {
             snack(unconfirmed ? "코스 마지막에 넣고 확정을 풀었어요. 약속방에서 다시 확정해 주세요" : "코스 마지막에 넣었어요!");
         });
         findViewById(R.id.cand_back).setOnClickListener(v -> finish());
+        View delete = findViewById(R.id.cand_delete);
+        delete.setVisibility(RoomStore.canRemove(room, cand) ? View.VISIBLE : View.GONE);
+        delete.setOnClickListener(v -> RoomActivity.confirmRemove(this, room, cand, unconfirmed -> {
+            // 약속방으로 돌아가서 결과를 알려 준다
+            android.widget.Toast.makeText(this, unconfirmed ? "후보를 삭제하고 확정을 풀었어요" : "후보에서 삭제했어요",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            finish();
+        }, this::snack));
 
         renderVote();
         renderComments();
@@ -82,8 +93,9 @@ public class CandidateActivity extends AppCompatActivity {
     }
 
     private void renderVote() {
-        boolean mine = cand.voters.contains("나");
-        votes.setText(cand.voters.size() + "명이 가고 싶어해요");
+        java.util.Set<String> shown = RoomStore.shownVoters(room, cand);
+        boolean mine = shown.contains("나");
+        votes.setText(room.inRevote(cand) ? "재투표 중 · " + shown.size() + "명이 다시 골랐어요" : shown.size() + "명이 가고 싶어해요");
         voteCheck.setBackgroundResource(mine ? R.drawable.bg_check_on : R.drawable.bg_check_off);
         voteText.setTextColor(getColor(mine ? R.color.blue_600 : R.color.gray_500));
         voteBtn.setSelected(mine);
