@@ -15,11 +15,10 @@ import androidx.core.widget.NestedScrollView;
 
 import com.example.androidproject.R;
 import com.example.androidproject.common.InsetsHelper;
-import com.example.androidproject.common.Ui;
 import com.example.androidproject.data.RoomStore;
+import com.example.androidproject.data.UserPrefs;
 import com.google.android.material.snackbar.Snackbar;
 
-import java.util.Collections;
 
 /**
  * ⚠ 제안 프로토타입 · 후보 장소 상세와 의견 (나준상 담당 범위).
@@ -100,14 +99,9 @@ public class CandidateActivity extends AppCompatActivity {
         comments.removeAllViews();
         LayoutInflater inf = LayoutInflater.from(this);
         for (RoomStore.Comment c : cand.comments) {
-            boolean mine = c.author.equals("나");
+            boolean mine = c.localAuthor;
             View row = inf.inflate(mine ? R.layout.item_bubble_mine : R.layout.item_bubble_other, comments, false);
-            ((TextView) row.findViewById(R.id.bubble_text)).setText(c.text);
-            ((TextView) row.findViewById(R.id.bubble_time)).setText(c.time);
-            if (!mine) {
-                ((TextView) row.findViewById(R.id.bubble_name)).setText(c.author);
-                Ui.fillStack(row.findViewById(R.id.bubble_avatar), Collections.singletonList(c.author), 28, 1);
-            }
+            CommentViews.bind(row, c);
             comments.addView(row);
         }
         if (cand.comments.isEmpty()) {
@@ -120,9 +114,7 @@ public class CandidateActivity extends AppCompatActivity {
     }
 
     private void send() {
-        String text = input.getText().toString().trim();
-        if (text.isEmpty()) return;
-        RoomStore.get().addComment(cand, text);
+        if (!RoomStore.get().addComment(cand, input.getText().toString(), new UserPrefs(this).getNickname())) return;
         input.setText("");
         renderComments();
         scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));

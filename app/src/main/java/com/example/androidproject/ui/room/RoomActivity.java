@@ -10,6 +10,9 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -18,16 +21,18 @@ import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.example.androidproject.R;
-import com.example.androidproject.common.InsetsHelper;
 import com.example.androidproject.common.Ui;
 import com.example.androidproject.data.Place;
 import com.example.androidproject.data.PlaceRepository;
 import com.example.androidproject.data.RoomStore;
+import com.example.androidproject.data.UserPrefs;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
@@ -52,7 +57,7 @@ public class RoomActivity extends AppCompatActivity {
     public static final String EXTRA_TAB = "tab";
 
     private RoomStore.Room room;
-    private int tab = 0;
+    private int tab = 3;
     private String filter = "전체";
     private String selectedPin;
 
@@ -70,23 +75,43 @@ public class RoomActivity extends AppCompatActivity {
     private final CandidateAdapter candidates = new CandidateAdapter();
     private final CourseAdapter course = new CourseAdapter();
     private ItemTouchHelper dragHelper;
+    private EditText messageInput;
+    private RecyclerView messageList;
+    private final MessageAdapter messages = new MessageAdapter();
+    private View actions;
+    private boolean keyboardVisible;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         String id = getIntent().getStringExtra(EXTRA_ROOM);
         room = id == null ? RoomStore.get().first() : RoomStore.get().room(id);
         if (room == null) { finish(); return; }
-        tab = state != null ? state.getInt(EXTRA_TAB, 0) : getIntent().getIntExtra(EXTRA_TAB, 0);
+        tab = state != null ? state.getInt(EXTRA_TAB, 3) : getIntent().getIntExtra(EXTRA_TAB, 3);
+        if (tab < 0 || tab > 3) tab = 3;
 
         EdgeToEdge.enable(this);
+        // 공통 Manifest를 바꾸지 않고 이 화면에서만 키보드 리사이즈를 적용한다.
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         setContentView(R.layout.activity_room);
-        InsetsHelper.applySystemBars(findViewById(R.id.room_root));
+        View root = findViewById(R.id.room_root);
+        actions = findViewById(R.id.room_actions);
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime());
+            actions.setVisibility(tab == 3 || keyboardVisible ? View.GONE : View.VISIBLE);
+            // 작은 화면에서 긴 방 이름과 여러 줄 입력도 전송 버튼을 밀어내지 않게 헤더를 접는다.
+            findViewById(R.id.room_summary).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
+            findViewById(R.id.room_invite_text).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
+            findViewById(R.id.room_compact_title).setVisibility(keyboardVisible ? View.VISIBLE : View.INVISIBLE);
+            return insets;
+        });
 
         title = findViewById(R.id.room_title);
         sub = findViewById(R.id.room_sub);
         members = findViewById(R.id.room_members);
-        tabs = new TextView[]{findViewById(R.id.tab_candidates), findViewById(R.id.tab_map), findViewById(R.id.tab_course)};
-        panes = new View[]{findViewById(R.id.pane_candidates), findViewById(R.id.pane_map), findViewById(R.id.pane_course)};
+        tabs = new TextView[]{findViewById(R.id.tab_candidates), findViewById(R.id.tab_map), findViewById(R.id.tab_course), findViewById(R.id.tab_messages)};
+        panes = new View[]{findViewById(R.id.pane_candidates), findViewById(R.id.pane_map), findViewById(R.id.pane_course), findViewById(R.id.pane_messages)};
         for (int i = 0; i < tabs.length; i++) { final int t = i; tabs[i].setOnClickListener(v -> selectTab(t)); }
 
         filterGroup = findViewById(R.id.room_filter);
@@ -129,6 +154,16 @@ public class RoomActivity extends AppCompatActivity {
         primaryBtn = findViewById(R.id.action_primary);
         findViewById(R.id.room_back).setOnClickListener(v -> finish());
         findViewById(R.id.room_code).setOnClickListener(v -> copyCode());
+        messageList = findViewById(R.id.room_messages);
+        messageList.setLayoutManager(new LinearLayoutManager(this));
+        messageList.setAdapter(messages);
+        messageInput = findViewById(R.id.room_message_input);
+        messageInput.setOnFocusChangeListener((v, focused) -> { if (focused) selectTab(3); });
+        findViewById(R.id.room_message_send).setOnClickListener(v -> sendMessage());
+        messageInput.setOnEditorActionListener((v, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_SEND) { sendMessage(); return true; }
+            return false;
+        });
     }
 
     @Override protected void onResume() { super.onResume(); render(); }
@@ -137,12 +172,24 @@ public class RoomActivity extends AppCompatActivity {
 
     private void render() {
         title.setText(room.name);
+        ((TextView) findViewById(R.id.room_compact_title)).setText(room.name);
+        ((TextView) findViewById(R.id.room_invite_text)).setText("초대 코드 " + room.code);
+        ((TextView) findViewById(R.id.room_member_count)).setText(room.members.size() + "명 참여");
         Ui.fillStack(members, room.members, 28, 4);
         selectTab(tab);
     }
 
     private void selectTab(int t) {
         tab = t;
+        findViewById(R.id.room_composer).setVisibility(t == 3 ? View.VISIBLE : View.GONE);
+        if (t != 3 && messageInput != null && messageInput.hasFocus()) {
+            android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.hideSoftInputFromWindow(messageInput.getWindowToken(), 0);
+            messageInput.clearFocus();
+            findViewById(R.id.room_root).requestFocus();
+        }
+        actions.setVisibility(t == 3 || keyboardVisible ? View.GONE : View.VISIBLE);
         for (int i = 0; i < tabs.length; i++) {
             boolean on = i == t;
             TextView v = tabs[i];
@@ -162,7 +209,9 @@ public class RoomActivity extends AppCompatActivity {
             panes[i].setVisibility(on ? View.VISIBLE : View.GONE);
         }
         boolean done = "확정".equals(room.status);
-        if (t == 2) {
+        if (t == 3) {
+            renderMessages();
+        } else if (t == 2) {
             secondaryBtn.setText("후보 더 넣기");
             secondaryBtn.setOnClickListener(v -> addToCourse());
             primaryBtn.setText(done ? "다시 확정" : "이 코스로 확정");
@@ -175,7 +224,19 @@ public class RoomActivity extends AppCompatActivity {
             primaryBtn.setOnClickListener(v -> finishVote());
             if (t == 0) renderCandidates(); else renderMap();
         }
-        sub.setText(room.date + " · " + (done ? "코스가 확정됐어요" : t == 2 ? "순서를 확인하고 확정해 주세요" : "가고 싶은 곳을 골라주세요"));
+        sub.setText(room.date);
+    }
+
+    private void renderMessages() {
+        messages.notifyDataSetChanged();
+        findViewById(R.id.room_messages_empty).setVisibility(room.messages.isEmpty() ? View.VISIBLE : View.GONE);
+    }
+
+    private void sendMessage() {
+        if (!RoomStore.get().addMessage(room, messageInput.getText().toString(), new UserPrefs(this).getNickname())) return;
+        messageInput.setText("");
+        selectTab(3);
+        messageList.post(() -> messageList.smoothScrollToPosition(room.messages.size() - 1));
     }
 
     // ---------- 후보 ----------
@@ -340,10 +401,22 @@ public class RoomActivity extends AppCompatActivity {
     }
 
     private void snack(String msg) {
-        Snackbar.make(findViewById(R.id.room_root), msg, Snackbar.LENGTH_SHORT).setAnchorView(primaryBtn).show();
+        Snackbar.make(findViewById(R.id.room_root), msg, Snackbar.LENGTH_SHORT)
+                .setAnchorView(primaryBtn.isShown() ? primaryBtn : findViewById(R.id.room_composer)).show();
     }
 
     // ---------- 어댑터 ----------
+    private class MessageAdapter extends RecyclerView.Adapter<MessageAdapter.H> {
+        @Override public int getItemViewType(int position) { return room.messages.get(position).localAuthor ? 1 : 0; }
+        @NonNull @Override public H onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            return new H(LayoutInflater.from(parent.getContext()).inflate(
+                    type == 1 ? R.layout.item_bubble_mine : R.layout.item_bubble_other, parent, false));
+        }
+        @Override public void onBindViewHolder(@NonNull H holder, int position) { CommentViews.bind(holder.itemView, room.messages.get(position)); }
+        @Override public int getItemCount() { return room.messages.size(); }
+        class H extends RecyclerView.ViewHolder { H(View view) { super(view); } }
+    }
+
     private class CandidateAdapter extends RecyclerView.Adapter<CandidateAdapter.H> {
         private final List<RoomStore.Candidate> items = new ArrayList<>();
         private List<RoomStore.Candidate> ranked = new ArrayList<>();

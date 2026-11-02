@@ -6,6 +6,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 /**
  * ⚠ 제안 프로토타입 (나준상 담당 범위: 방 목록·채팅방·후보·코스).
@@ -17,7 +21,12 @@ public final class RoomStore {
 
     public static final class Comment {
         public final String author, text, time;
-        public Comment(String author, String text, String time) { this.author = author; this.text = text; this.time = time; }
+        /** 표시 이름과 별개인 로컬 본인 표식. UID/인증을 대신하지 않는다. */
+        public final boolean localAuthor;
+        public Comment(String author, String text, String time) { this(author, text, time, false); }
+        public Comment(String author, String text, String time, boolean localAuthor) {
+            this.author = author; this.text = text; this.time = time; this.localAuthor = localAuthor;
+        }
     }
 
     public static final class Candidate {
@@ -36,13 +45,22 @@ public final class RoomStore {
 
     public static final class Room {
         public final String id, code;
-        public String name, date;
+        public String name;
+        /** 기존 화면/코스에서 사용하는 일관된 표시 값. 내부 일시는 별도 보관한다. */
+        public final String date;
+        public final long appointmentAtMillis;
         public String status = "후보 모으는 중";
         public final List<String> members = new ArrayList<>();
         public final List<Candidate> candidates = new ArrayList<>();
+        /** 후보별 comments와 분리된 방 전체 의견. 같은 프로세스에서 재진입해도 유지. */
+        public final List<Comment> messages = new ArrayList<>();
         /** 코스에 넣은 후보 id, 방문 순서대로 */
         public final List<String> course = new ArrayList<>();
-        Room(String name, String date, String code) { this.id = UUID.randomUUID().toString(); this.name = name; this.date = date; this.code = code; }
+        Room(String name, long appointmentAtMillis, String code) {
+            this.id = UUID.randomUUID().toString(); this.name = name; this.code = code;
+            this.appointmentAtMillis = appointmentAtMillis;
+            this.date = formatAppointment(appointmentAtMillis);
+        }
 
         public Candidate candidate(String id) { for (Candidate c : candidates) if (c.id.equals(id)) return c; return null; }
 
@@ -70,9 +88,9 @@ public final class RoomStore {
 
     private RoomStore() { seed(); }
 
-    /** 테스트 데이터: 실제 가게·주소가 아니다 */
+    /** 테스트 데이터: 인물·가게·주소·약속 모두 가상 자료다. */
     private void seed() {
-        Room seongsu = new Room("성수 나들이", "11월 8일 (토)", "MOA-2024");
+        Room seongsu = new Room("성수 나들이", appointment(2026, 11, 8, 12, 0), "MOA-2024");
         seongsu.members.add("나"); seongsu.members.add("준상"); seongsu.members.add("용기"); seongsu.members.add("민지");
         seongsu.status = "투표 중";
         Candidate cafe = new Candidate("온새 커피 성수점", "카페", "성수동2가", "인스타그램", "준상", 0.70f, 0.42f);
@@ -86,14 +104,19 @@ public final class RoomStore {
         art.voters.add("민지");
         Candidate pasta = new Candidate("노을 파스타", "식당", "성수동2가", "카카오맵", "나", 0.84f, 0.70f);
         seongsu.candidates.add(cafe); seongsu.candidates.add(food); seongsu.candidates.add(art); seongsu.candidates.add(pasta);
+        seongsu.messages.add(new Comment("준상", "이번 약속은 전시와 카페를 같이 둘러보면 어때요?", "10:00"));
+        seongsu.messages.add(new Comment("용기", "좋아요! 먼저 점심을 먹고 움직여요.", "10:02"));
+        seongsu.messages.add(new Comment("민지", "가고 싶은 곳을 후보에 올려 두었어요.", "10:05"));
+        seongsu.messages.add(new Comment("나 (예시)", "후보를 확인하고 투표할게요!", "10:06", true));
+        seongsu.messages.add(new Comment("준상", "이동 시간도 함께 확인해 봐요.\n일정 탭에서 순서를 정할 수 있어요.", "10:08"));
         rooms.add(seongsu);
 
-        Room busan = new Room("부산 여행", "12월 20일 – 22일", "MOA-7731");
+        Room busan = new Room("부산 여행", appointment(2026, 12, 20, 10, 0), "MOA-7731");
         busan.members.add("나"); busan.members.add("민지");
         busan.candidates.add(new Candidate("노을 파스타 해운대점", "식당", "해운대", "인스타그램", "민지", 0.5f, 0.5f));
         rooms.add(busan);
 
-        Room brunch = new Room("연남 브런치", "11월 2일 (일)", "MOA-1180");
+        Room brunch = new Room("연남 브런치", appointment(2026, 11, 2, 11, 0), "MOA-1180");
         brunch.members.add("나"); brunch.members.add("준상"); brunch.members.add("용기");
         Candidate bakery = new Candidate("소금 베이커리", "카페", "연남동", "네이버 지도", "준상", 0.4f, 0.4f);
         bakery.voters.add("준상"); bakery.voters.add("용기"); bakery.voters.add("나"); bakery.time = "11:00";
@@ -107,8 +130,14 @@ public final class RoomStore {
 
     public synchronized Room first() { return rooms.isEmpty() ? null : rooms.get(0); }
 
-    public synchronized Room create(String name, String date) {
-        Room r = new Room(name, date, "MOA-" + (1000 + new java.util.Random().nextInt(9000)));
+    /** 선택된 일시만 전달한다. API 연결 시 이 경계에서 서버 요청으로 교체한다. */
+    public synchronized Room create(String name, long appointmentAtMillis) {
+        String normalized = trimWhitespace(name);
+        if (normalized.isEmpty()) throw new IllegalArgumentException("약속 이름을 입력해 주세요");
+        if (appointmentAtMillis <= 0) throw new IllegalArgumentException("약속 날짜와 시간을 선택해 주세요");
+        String code;
+        do { code = "MOA-" + (1000 + new java.util.Random().nextInt(9000)); } while (join(code) != null);
+        Room r = new Room(normalized, appointmentAtMillis, code);
         r.members.add("나");
         rooms.add(0, r);
         return r;
@@ -116,6 +145,7 @@ public final class RoomStore {
 
     /** 준비된 더미 코드만 참여된다 (실제 코드 검증은 서버) */
     public synchronized Room join(String code) {
+        if (code == null) return null;
         for (Room r : rooms) if (r.code.equalsIgnoreCase(code.trim())) return r;
         return null;
     }
@@ -134,7 +164,44 @@ public final class RoomStore {
         return c;
     }
 
-    public synchronized void addComment(Candidate c, String text) { c.comments.add(new Comment("나", text, "방금")); }
+    public synchronized boolean addComment(Candidate c, String text, String nickname) {
+        return appendComment(c.comments, text, nickname);
+    }
+
+    public synchronized boolean addMessage(Room room, String text, String nickname) {
+        return appendComment(room.messages, text, nickname);
+    }
+
+    /** 과거 작성자 이름은 작성 시점의 스냅샷으로 유지한다. */
+    private boolean appendComment(List<Comment> destination, String text, String nickname) {
+        String body = trimWhitespace(text), author = trimWhitespace(nickname);
+        if (body.isEmpty() || author.isEmpty()) return false;
+        destination.add(new Comment(author, body,
+                new SimpleDateFormat("HH:mm", Locale.KOREA).format(new Date()), true));
+        return true;
+    }
+
+    /** 일반 공백 외 줄바꿈·전각 공백·NBSP만 있는 입력도 비어 있다고 판단한다. */
+    public static String trimWhitespace(String value) {
+        if (value == null) return "";
+        int start = 0, end = value.length();
+        while (start < end && isSpace(value.charAt(start))) start++;
+        while (end > start && isSpace(value.charAt(end - 1))) end--;
+        return value.substring(start, end);
+    }
+
+    private static boolean isSpace(char c) { return Character.isWhitespace(c) || Character.isSpaceChar(c); }
+
+    public static String formatAppointment(long millis) {
+        return new SimpleDateFormat("yyyy.MM.dd (E) HH:mm", Locale.KOREA).format(new Date(millis));
+    }
+
+    private static long appointment(int year, int month, int day, int hour, int minute) {
+        Calendar value = Calendar.getInstance();
+        value.clear();
+        value.set(year, month - 1, day, hour, minute);
+        return value.getTimeInMillis();
+    }
 
     /** 투표 결과로 코스 초안 만들기: 표를 받은 후보를 득표순으로 (최대 4곳) */
     public synchronized void draftCourse(Room room) {
