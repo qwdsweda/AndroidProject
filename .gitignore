@@ -3,3 +3,5 @@
 local.properties
 .idea/
 *.iml
+server/.env
+server/__pycache__/

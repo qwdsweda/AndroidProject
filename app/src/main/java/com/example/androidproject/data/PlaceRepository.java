@@ -36,7 +36,9 @@ public class PlaceRepository {
                 result.add(new Place(p.getString("id"), p.getString("name"), p.optString("branch"),
                         p.optString("region"), p.optString("address"), p.optString("category", "기타"),
                         p.optBoolean("want"), p.optBoolean("visited"), p.optString("source"),
-                        p.optString("note"), p.optLong("savedAt"), p.optString("sourceId")));
+                        p.optString("note"), p.optLong("savedAt"), p.optString("sourceId"),
+                        p.has("latitude") ? p.getDouble("latitude") : null,
+                        p.has("longitude") ? p.getDouble("longitude") : null, p.optString("providerCategory")));
             }
         } catch (JSONException e) { throw new IllegalStateException("보관함을 읽지 못했어요. 저장된 자료는 유지돼요.", e); }
         Collections.sort(result, (a,b) -> Long.compare(b.savedAt, a.savedAt));
@@ -50,6 +52,26 @@ public class PlaceRepository {
             places.add(place); writePlaces(places); emptyForTest = false;
         }
     }
+    /** Re-saving a search result preserves personal fields and existing source links. */
+    public Place saveSearchResult(Place incoming) {
+        synchronized (LOCK) {
+            Place old = findSame(incoming.name, incoming.branch, incoming.address, "");
+            Place saved = incoming;
+            // A user may have edited the name/address of the card originally given this ID.
+            // Never attach the old location to that edited card on a subsequent import.
+            if (old == null && find(incoming.id) != null) saved = new Place(
+                    java.util.UUID.randomUUID().toString(), incoming.name, incoming.branch,
+                    incoming.region, incoming.address, incoming.category, incoming.wantToGo,
+                    incoming.visited, incoming.source, incoming.sourceNote, incoming.savedAt,
+                    incoming.sourceId, incoming.latitude, incoming.longitude, incoming.providerCategory);
+            if (old != null) saved = new Place(old.id, old.name, old.branch, old.region, old.address,
+                    old.category, old.wantToGo, old.visited, old.source, old.sourceNote, old.savedAt,
+                    old.sourceId, incoming.latitude, incoming.longitude, incoming.providerCategory);
+            save(saved);
+            return saved;
+        }
+    }
+
     public void delete(String id) {
         synchronized (LOCK) { List<Place> items = readPlaces();
             for (int i = items.size()-1; i >= 0; i--) if (items.get(i).id.equals(id)) items.remove(i);
@@ -82,7 +104,8 @@ public class PlaceRepository {
             for (Place p : places) array.put(new JSONObject().put("id", p.id).put("name", p.name)
                     .put("branch", p.branch).put("region", p.region).put("address", p.address)
                     .put("category", p.category).put("want", p.wantToGo).put("visited", p.visited)
-                    .put("source", p.source).put("note", p.sourceNote).put("savedAt", p.savedAt).put("sourceId", p.sourceId));
+                    .put("source", p.source).put("note", p.sourceNote).put("savedAt", p.savedAt).put("sourceId", p.sourceId).put("latitude", p.latitude).put("longitude", p.longitude)
+                    .put("providerCategory", p.providerCategory));
         } catch (JSONException e) { throw new IllegalStateException("장소 정보를 저장하지 못했어요.", e); }
         if (!prefs.edit().putString("places", array.toString()).commit())
             throw new IllegalStateException("저장 공간을 확인한 뒤 다시 시도해 주세요.");

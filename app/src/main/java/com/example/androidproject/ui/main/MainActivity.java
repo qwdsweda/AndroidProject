@@ -59,6 +59,8 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
 
+        findViewById(R.id.main_find_places).setOnClickListener(v -> startActivity(new Intent(this,
+                com.example.androidproject.ui.map.PlaceMapActivity.class)));
         findViewById(R.id.main_open_archive).setOnClickListener(v -> startActivity(new Intent(this, ArchiveActivity.class)));
         findViewById(R.id.nav_rooms).setOnClickListener(v -> list.smoothScrollToPosition(0));
         findViewById(R.id.main_create).setOnClickListener(v -> createRoom());

@@ -23,7 +23,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/back"
             android:src="@drawable/ic_arrow_back"
-            android:tint="@color/gray_900" />
+            app:tint="@color/gray_900" />
 
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
 
@@ -34,7 +34,7 @@
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="초대 코드 복사"
             android:src="@drawable/ic_link"
-            android:tint="@color/gray_900" />
+            app:tint="@color/gray_900" />
     </LinearLayout>
 
     <LinearLayout

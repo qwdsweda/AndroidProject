@@ -17,12 +17,17 @@ public class PlaceDetailActivity extends FormActivity {
             PlaceRepository repo=new PlaceRepository(this);Place p=repo.find(getIntent().getStringExtra("place_id"));
             if(p==null){text("보관함에 없는 장소예요.");return;}
             text(p.displayName()).setTextSize(24);text(p.address);text(p.category+" · "+p.region);
+            if(p.hasCoordinates()) {
+                text(p.providerCategory);
+                button("네이버 지도에서 더 보기",R.id.detail_naver_map,
+                        v->com.example.androidproject.common.NaverMapLink.open(this,p.displayName(),p.address,p.latitude,p.longitude));
+            }
             text((p.wantToGo?"가고 싶은 곳  ":"")+(p.visited?"다녀온 곳":""));
             if(!p.sourceNote.isEmpty())text("메모\n"+p.sourceNote);
             button("장소 정보·상태 수정",R.id.detail_edit,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("place_id",p.id)));
             text("연결한 원본");
             java.util.List<SharedSource> sources=new SourceRepository(this).forPlace(p.id);
-            if(sources.isEmpty())text("연결된 원본이 없어요. 예시 장소의 링크는 실제 링크가 아니에요.");
+            if(sources.isEmpty())text(p.hasCoordinates()?"지도에서 찾은 장소예요. 상세 정보는 네이버 지도에서 확인할 수 있어요.":"연결된 공유 원본이 없어요.");
             int index=0;for(SharedSource source:sources){final String id=source.id;
                 button("원본 "+(++index)+" 확인",android.view.View.generateViewId(),v->startActivity(new Intent(this,ShareReceiveActivity.class).putExtra("source_id",id)));}
             text("약속 후보 등록은 방 목록 API 및 나준상 담당 화면의 연결 규격이 준비되면 연결해요. 개인 메모는 전달하지 않아요.");

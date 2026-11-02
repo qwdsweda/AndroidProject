@@ -58,6 +58,7 @@ public class PlaceEditActivity extends FormActivity {
             Place place=new Place(original==null?UUID.randomUUID().toString():original.id,value(name),value(branch),value(region),value(address),
                 category.getSelectedItem().toString(),want.isChecked(),visited.isChecked(),source,value(note),
                 original==null?System.currentTimeMillis():original.savedAt,sourceId==null?(original==null?"":original.sourceId):sourceId);
+            place=place.retainMapMetadataFrom(original);
             repo.save(place);linkAndFinish(place);
         }catch(Exception e){error(e);}
     }

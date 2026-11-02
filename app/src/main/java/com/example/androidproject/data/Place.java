@@ -17,6 +17,10 @@ public class Place {
     public final String sourceNote;  // 원본 내용 요약
     public final long savedAt;
     public final String sourceId;
+    public final Double latitude;
+    public final Double longitude;
+    public final String providerCategory;
+
 
     public Place(String id, String name, String branch, String region, String address,
                  String category, boolean wantToGo, boolean visited,
@@ -27,6 +31,17 @@ public class Place {
     public Place(String id, String name, String branch, String region, String address,
                  String category, boolean wantToGo, boolean visited, String source,
                  String sourceNote, long savedAt, String sourceId) {
+        this(id, name, branch, region, address, category, wantToGo, visited, source,
+                sourceNote, savedAt, sourceId, null, null, "");
+    }
+
+    public Place(String id, String name, String branch, String region, String address,
+                 String category, boolean wantToGo, boolean visited, String source,
+                 String sourceNote, long savedAt, String sourceId, Double latitude,
+                 Double longitude, String providerCategory) {
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.providerCategory = providerCategory;
         this.id = id;
         this.name = name;
         this.branch = branch;
@@ -39,6 +54,19 @@ public class Place {
         this.sourceNote = sourceNote;
         this.savedAt = savedAt;
         this.sourceId = sourceId;
+    }
+
+    public boolean hasCoordinates() {
+        return latitude != null && longitude != null && (!Double.isNaN(latitude) && !Double.isInfinite(latitude))
+                && (!Double.isNaN(longitude) && !Double.isInfinite(longitude)) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    }
+
+    /** Preserve verified map metadata only while the manually edited identity is unchanged. */
+    public Place retainMapMetadataFrom(Place original) {
+        if (original == null || !name.equals(original.name) || !branch.equals(original.branch)
+                || !address.equals(original.address)) return this;
+        return new Place(id, name, branch, region, address, category, wantToGo, visited, source,
+                sourceNote, savedAt, sourceId, original.latitude, original.longitude, original.providerCategory);
     }
 
     /** "상호 지점명" 형태의 표시 이름 */

@@ -3,7 +3,7 @@
   홈 · 약속 목록. ⚠ 방 목록·생성·참여는 나준상 담당 범위의 "제안 프로토타입"이다 (RoomStore 메모리 데이터).
   메뉴 슬라이드바 연결(drawer_layout + view_menu_drawer + MenuDrawerController)은 이송은 담당 그대로 유지.
 -->
-<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.drawerlayout.widget.DrawerLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/drawer_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent">
@@ -47,7 +47,7 @@
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/open_menu"
                 android:src="@drawable/ic_user"
-                android:tint="@color/gray_900" />
+                app:tint="@color/gray_900" />
         </LinearLayout>
 
         <TextView
@@ -69,6 +69,15 @@
             android:paddingStart="@dimen/space_5"
             android:paddingEnd="@dimen/space_5"
             style="@style/Text.App.Sub" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/main_find_places"
+            style="@style/Widget.App.Button.Secondary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="20dp"
+            android:layout_marginTop="12dp"
+            android:text="지도에서 장소 찾기" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/main_rooms"

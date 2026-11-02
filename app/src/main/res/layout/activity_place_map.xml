@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/place_map_root" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical" android:background="@color/white">
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/place_map_toolbar" android:layout_width="match_parent" android:layout_height="56dp"
+        app:title="지도에서 장소 찾기" app:navigationIcon="@drawable/ic_arrow_back" app:navigationContentDescription="뒤로" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingHorizontal="16dp">
+        <EditText android:id="@+id/place_map_query" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:hint="지역 또는 가게 이름" android:singleLine="true"
+            android:inputType="text" android:imeOptions="actionSearch" android:maxLength="100" android:minHeight="48dp" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/place_map_search"
+            style="@style/Widget.App.Button.Secondary" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:text="검색" android:layout_marginStart="8dp" />
+    </LinearLayout>
+    <TextView android:id="@+id/place_map_auth" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:paddingHorizontal="16dp" android:paddingVertical="8dp" android:accessibilityLiveRegion="polite"
+        android:text="지도의 가게 이름이나 아이콘을 눌러 주세요." android:textColor="@color/gray_700" />
+    <androidx.fragment.app.FragmentContainerView android:id="@+id/place_map_container"
+        android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2" />
+    <!-- Separate panel keeps the map logo and attribution visible. -->
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:fillViewport="true" android:background="@color/gray_25">
+        <LinearLayout android:id="@+id/place_map_panel" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:padding="20dp" />
+    </ScrollView>
+</LinearLayout>

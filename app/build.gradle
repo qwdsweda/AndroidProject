@@ -1,5 +1,14 @@
 plugins { id 'com.android.application' }
 
+// Only the public Maps key and proxy URL belong in the APK. Search secrets stay on the server.
+def localConfig = new Properties()
+def localConfigFile = rootProject.file('local.properties')
+if (localConfigFile.exists()) localConfigFile.withInputStream { localConfig.load(it) }
+def mapKey = localConfig.getProperty('NAVER_MAP_KEY_ID', '')
+def proxyUrl = localConfig.getProperty('PLACE_SEARCH_BASE_URL', '')
+def javaString = { value -> groovy.json.JsonOutput.toJson(value) }
+
+
 android {
     namespace 'com.example.androidproject'
     compileSdk = 37
@@ -9,20 +18,26 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = '0.1'
+        manifestPlaceholders = [naverMapKeyId: mapKey]
+        buildConfigField 'String', 'NAVER_MAP_KEY_ID', javaString(mapKey)
+        buildConfigField 'String', 'PLACE_SEARCH_BASE_URL', javaString(proxyUrl)
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
     buildTypes {
         debug {
+            buildConfigField 'String', 'PLACE_SEARCH_BASE_URL', javaString(proxyUrl ?: 'http://10.0.2.2:8765')
             if (project.hasProperty('verificationInstall')) applicationIdSuffix '.frontnextverify'
         }
     }
 }
 
 dependencies {
+    implementation 'com.naver.maps:map-sdk:3.24.0'
     androidTestImplementation 'androidx.test:runner:1.5.2'
     androidTestImplementation 'junit:junit:4.13.2'
     implementation 'androidx.appcompat:appcompat:1.7.0'
