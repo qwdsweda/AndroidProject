@@ -37,8 +37,8 @@ public class PlaceRepository {
                         p.optString("region"), p.optString("address"), p.optString("category", "기타"),
                         p.optBoolean("want"), p.optBoolean("visited"), p.optString("source"),
                         p.optString("note"), p.optLong("savedAt"), p.optString("sourceId"),
-                        p.has("latitude") ? p.getDouble("latitude") : null,
-                        p.has("longitude") ? p.getDouble("longitude") : null, p.optString("providerCategory")));
+                        readCoordinate(p, "latitude", "lat"),
+                        readCoordinate(p, "longitude", "lng"), p.optString("providerCategory")));
             }
         } catch (JSONException e) { throw new IllegalStateException("보관함을 읽지 못했어요. 저장된 자료는 유지돼요.", e); }
         Collections.sort(result, (a,b) -> Long.compare(b.savedAt, a.savedAt));
@@ -98,6 +98,12 @@ public class PlaceRepository {
             writePlaces(items); emptyForTest = false;
         }
     }
+    private static Double readCoordinate(JSONObject place, String key, String legacyKey) throws JSONException {
+        if (!place.isNull(key)) return place.getDouble(key);
+        if (!place.isNull(legacyKey)) return place.getDouble(legacyKey);
+        return null;
+    }
+
     private void writePlaces(List<Place> places) {
         JSONArray array = new JSONArray();
         try {

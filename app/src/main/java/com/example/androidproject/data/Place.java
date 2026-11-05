@@ -56,6 +56,26 @@ public class Place {
         this.sourceId = sourceId;
     }
 
+    /** Compatibility with the room/archive branch; null remains the canonical unknown coordinate. */
+    public Place(String id, String name, String branch, String region, String address,
+                 String category, boolean wantToGo, boolean visited, String source,
+                 String sourceNote, long savedAt, String sourceId, double lat, double lng) {
+        this(id, name, branch, region, address, category, wantToGo, visited, source,
+                sourceNote, savedAt, sourceId,
+                Double.isNaN(lat) || Double.isInfinite(lat) ? null : lat,
+                Double.isNaN(lng) || Double.isInfinite(lng) ? null : lng, "");
+    }
+
+    public boolean hasLocation() { return hasCoordinates(); }
+
+    public Place withLocation(double lat, double lng) {
+        if (Double.isNaN(lat) || Double.isInfinite(lat) || Math.abs(lat) > 90
+                || Double.isNaN(lng) || Double.isInfinite(lng) || Math.abs(lng) > 180)
+            throw new IllegalArgumentException("잘못된 좌표예요");
+        return new Place(id, name, branch, region, address, category, wantToGo, visited,
+                source, sourceNote, savedAt, sourceId, lat, lng, providerCategory);
+    }
+
     public boolean hasCoordinates() {
         return latitude != null && longitude != null && (!Double.isNaN(latitude) && !Double.isInfinite(latitude))
                 && (!Double.isNaN(longitude) && !Double.isInfinite(longitude)) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;

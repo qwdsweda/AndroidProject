@@ -14,16 +14,21 @@ import androidx.core.content.res.ResourcesCompat;
 
 import com.example.androidproject.R;
 import com.example.androidproject.data.RoomStore;
+import com.example.androidproject.ui.map.MapPin;
+import com.example.androidproject.ui.map.MapProjection;
+import com.example.androidproject.ui.map.PlaceMapView;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * ⚠ 시뮬레이션 지도. 지도 SDK 대신 흰 카드 위에 가짜 길·강을 그리고, 후보의 상대 위치(mapX/mapY)에
- * DESIGN.md 4.12 핀(파란 물방울 + 흰 숫자)을 찍는다. route=true 이면 순서대로 파란 경로선(4dp)을 잇는다.
+ * ⚠ 시뮬레이션 지도. 지도 SDK 대신 흰 카드 위에 가짜 길·강을 그리고 DESIGN.md 4.12 핀(파란 물방울 + 흰 숫자)을 찍는다.
+ * route=true 이면 순서대로 파란 경로선(4dp)을 잇는다. 약속방 후보(show)와 개인 보관함 장소(showPins)가 같이 쓴다.
+ * 모든 핀에 위도·경도가 있으면 그 상대 위치로, 아니면 예시 위치(fallback)로 찍는다.
+ * 실제 지도로 바꿀 때는 {@link PlaceMapView}를 구현한 지도 뷰로 교체한다.
  */
-public class RouteMapView extends View {
-    public interface OnPinClick { void onPin(RoomStore.Candidate c); }
+public class RouteMapView extends View implements PlaceMapView {
+    public interface OnCandidateClick { void onPin(RoomStore.Candidate c); }
 
     private final Paint card = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint road = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -34,10 +39,12 @@ public class RouteMapView extends View {
     private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF bounds = new RectF();
     private final Path clip = new Path();
-    private final List<RoomStore.Candidate> pins = new ArrayList<>();
+    private final List<MapPin> pins = new ArrayList<>();
+    private float[][] pos = new float[0][2];
     private boolean route;
     private String selectedId;
-    private OnPinClick listener;
+    private OnCandidateClick candidateListener;
+    private OnPinClick pinListener;
     private final float d;
 
     public RouteMapView(Context c, AttributeSet a) {
@@ -63,18 +70,28 @@ public class RouteMapView extends View {
         setClickable(true);
     }
 
+    /** 약속방 후보: 표가 있거나 코스면 파란 핀 */
     public void show(List<RoomStore.Candidate> items, boolean route, String selectedId) {
+        List<MapPin> out = new ArrayList<>();
+        for (RoomStore.Candidate c : items)
+            out.add(new MapPin(c.id, c.latitude, c.longitude, c.mapX, c.mapY, route || !c.voters.isEmpty(), c));
+        showPins(out, route, selectedId);
+    }
+
+    @Override public void showPins(List<MapPin> items, boolean route, String selectedId) {
         pins.clear();
         pins.addAll(items);
+        pos = MapProjection.fit(pins);
         this.route = route;
         this.selectedId = selectedId;
         invalidate();
     }
 
-    public void setOnPinClick(OnPinClick l) { listener = l; }
+    public void setOnCandidateClick(OnCandidateClick l) { candidateListener = l; }
+    @Override public void setOnPinClick(OnPinClick l) { pinListener = l; }
 
-    private float px(RoomStore.Candidate c) { return getPaddingLeft() + 16 * d + c.mapX * (getWidth() - 32 * d); }
-    private float py(RoomStore.Candidate c) { return 24 * d + c.mapY * (getHeight() - 40 * d); }
+    private float px(int i) { return getPaddingLeft() + 16 * d + pos[i][0] * (getWidth() - 32 * d); }
+    private float py(int i) { return 24 * d + pos[i][1] * (getHeight() - 40 * d); }
 
     @Override protected void onDraw(Canvas canvas) {
         float w = getWidth(), h = getHeight(), r = 16 * d;
@@ -96,16 +113,20 @@ public class RouteMapView extends View {
         if (route && pins.size() > 1) {
             Path p = new Path();
             for (int i = 0; i < pins.size(); i++) {
-                float x = px(pins.get(i)), y = py(pins.get(i));
-                if (i == 0) p.moveTo(x, y); else p.lineTo(x, y);
+                if (i == 0) p.moveTo(px(i), py(i)); else p.lineTo(px(i), py(i));
             }
             canvas.drawPath(p, line);
         }
+        // 선택한 핀은 맨 위에 보이도록 마지막에 그린다
+        int selected = -1;
         for (int i = 0; i < pins.size(); i++) {
-            RoomStore.Candidate c = pins.get(i);
-            boolean sel = c.id.equals(selectedId);
-            boolean voted = route || !c.voters.isEmpty();
-            drawPin(canvas, px(c), py(c), String.valueOf(i + 1), sel ? 1.25f : 1f, voted ? pin : pinSoft);
+            MapPin p = pins.get(i);
+            if (p.id.equals(selectedId)) { selected = i; continue; }
+            drawPin(canvas, px(i), py(i), String.valueOf(i + 1), 1f, p.strong ? pin : pinSoft);
+        }
+        if (selected >= 0) {
+            MapPin p = pins.get(selected);
+            drawPin(canvas, px(selected), py(selected), String.valueOf(selected + 1), 1.25f, p.strong ? pin : pinSoft);
         }
         canvas.restore();
     }
@@ -125,15 +146,21 @@ public class RouteMapView extends View {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_UP && listener != null) {
-            RoomStore.Candidate best = null;
+        if (e.getAction() == MotionEvent.ACTION_UP && (candidateListener != null || pinListener != null)) {
+            int best = -1;
             float bestDist = 28 * d;
-            for (RoomStore.Candidate c : pins) {
-                float dx = e.getX() - px(c), dy = e.getY() - (py(c) - 17 * d);
+            for (int i = 0; i < pins.size(); i++) {
+                float dx = e.getX() - px(i), dy = e.getY() - (py(i) - 17 * d);
                 float dist = (float) Math.sqrt(dx * dx + dy * dy);
-                if (dist < bestDist) { bestDist = dist; best = c; }
+                if (dist < bestDist) { bestDist = dist; best = i; }
             }
-            if (best != null) { listener.onPin(best); performClick(); return true; }
+            if (best >= 0) {
+                MapPin p = pins.get(best);
+                if (pinListener != null) pinListener.onPin(p);
+                if (candidateListener != null && p.tag instanceof RoomStore.Candidate) candidateListener.onPin((RoomStore.Candidate) p.tag);
+                performClick();
+                return true;
+            }
         }
         return super.onTouchEvent(e);
     }

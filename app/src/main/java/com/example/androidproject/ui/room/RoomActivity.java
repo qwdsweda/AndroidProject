@@ -1,6 +1,5 @@
 package com.example.androidproject.ui.room;
 
-import android.app.TimePickerDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -75,6 +74,7 @@ public class RoomActivity extends AppCompatActivity {
     private final CandidateAdapter candidates = new CandidateAdapter();
     private final CourseAdapter course = new CourseAdapter();
     private ItemTouchHelper dragHelper;
+    private boolean courseMoved;
     private EditText messageInput;
     private RecyclerView messageList;
     private final MessageAdapter messages = new MessageAdapter();
@@ -121,12 +121,17 @@ public class RoomActivity extends AppCompatActivity {
         emptyView = findViewById(R.id.room_empty);
 
         map = findViewById(R.id.room_map);
-        map.setOnPinClick(c -> { selectedPin = c.id; renderMap(); });
+        map.setOnCandidateClick(c -> { selectedPin = c.id; renderMap(); });
         mapCard = findViewById(R.id.map_card);
         mapRank = findViewById(R.id.map_card_rank);
         mapName = findViewById(R.id.map_card_name);
         mapMeta = findViewById(R.id.map_card_meta);
         mapCard.setOnClickListener(v -> { if (selectedPin != null) openCandidate(selectedPin); });
+        mapCard.setOnLongClickListener(v -> {
+            RoomStore.Candidate c = selectedPin == null ? null : room.candidate(selectedPin);
+            if (c != null) removeCandidate(c);
+            return c != null;
+        });
 
         courseMap = findViewById(R.id.course_map);
         courseHint = findViewById(R.id.course_hint);
@@ -138,14 +143,15 @@ public class RoomActivity extends AppCompatActivity {
                 int a = from.getBindingAdapterPosition(), b = to.getBindingAdapterPosition();
                 Collections.swap(room.course, a, b);
                 course.notifyItemMoved(a, b);
+                courseMoved = true;
                 return true;
             }
             @Override public void onSwiped(@NonNull RecyclerView.ViewHolder vh, int dir) { }
             @Override public boolean isLongPressDragEnabled() { return false; }
             @Override public void clearView(@NonNull RecyclerView rv, @NonNull RecyclerView.ViewHolder vh) {
                 super.clearView(rv, vh);
-                course.notifyDataSetChanged();
-                renderCourseMap();
+                if (courseMoved) { courseMoved = false; courseEdited(); }
+                else { course.notifyDataSetChanged(); renderCourseMap(); }
             }
         });
         dragHelper.attachToRecyclerView(courseList);
@@ -154,6 +160,7 @@ public class RoomActivity extends AppCompatActivity {
         primaryBtn = findViewById(R.id.action_primary);
         findViewById(R.id.room_back).setOnClickListener(v -> finish());
         findViewById(R.id.room_code).setOnClickListener(v -> copyCode());
+        findViewById(R.id.room_member_button).setOnClickListener(v -> showMembers());
         messageList = findViewById(R.id.room_messages);
         messageList.setLayoutManager(new LinearLayoutManager(this));
         messageList.setAdapter(messages);
@@ -175,6 +182,7 @@ public class RoomActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.room_compact_title)).setText(room.name);
         ((TextView) findViewById(R.id.room_invite_text)).setText("초대 코드 " + room.code);
         ((TextView) findViewById(R.id.room_member_count)).setText(room.members.size() + "명 참여");
+        findViewById(R.id.room_member_button).setContentDescription("참여자 " + room.members.size() + "명 보기");
         Ui.fillStack(members, room.members, 28, 4);
         selectTab(tab);
     }
@@ -220,7 +228,7 @@ public class RoomActivity extends AppCompatActivity {
         } else {
             secondaryBtn.setText("장소 추가");
             secondaryBtn.setOnClickListener(v -> addPlace());
-            primaryBtn.setText("투표 완료");
+            primaryBtn.setText(room.inRevote() ? "재투표 완료" : "투표 완료");
             primaryBtn.setOnClickListener(v -> finishVote());
             if (t == 0) renderCandidates(); else renderMap();
         }
@@ -241,9 +249,14 @@ public class RoomActivity extends AppCompatActivity {
 
     // ---------- 후보 ----------
     private void renderCandidates() {
+        boolean revote = room.inRevote();
+        TextView banner = findViewById(R.id.room_revote_banner);
+        banner.setVisibility(revote ? View.VISIBLE : View.GONE);
+        if (revote) banner.setText(android.text.TextUtils.join("·", room.revote.keySet())
+                + " 1위가 동점이에요. 동점인 곳 중 한 곳만 골라 다시 투표해 주세요");
         Set<String> cats = new LinkedHashSet<>();
         cats.add("전체");
-        for (RoomStore.Candidate c : room.candidates) cats.add(c.category);
+        for (RoomStore.Candidate c : room.candidates) if (!revote || room.inRevote(c)) cats.add(c.category);
         if (!cats.contains(filter)) filter = "전체";
         filterGroup.setOnCheckedStateChangeListener(null);
         filterGroup.removeAllViews();
@@ -264,7 +277,8 @@ public class RoomActivity extends AppCompatActivity {
         });
 
         List<RoomStore.Candidate> shown = new ArrayList<>();
-        for (RoomStore.Candidate c : room.ranked()) if (filter.equals("전체") || filter.equals(c.category)) shown.add(c);
+        for (RoomStore.Candidate c : room.ranked())
+            if ((filter.equals("전체") || filter.equals(c.category)) && (!revote || room.inRevote(c))) shown.add(c);
         candidates.submit(shown, room.ranked());
         boolean empty = room.candidates.isEmpty();
         emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
@@ -284,7 +298,7 @@ public class RoomActivity extends AppCompatActivity {
     }
 
     private void toggleVote(RoomStore.Candidate c) {
-        RoomStore.get().toggleVote(room, c);
+        if (!RoomStore.get().toggleVote(room, c)) { snack("재투표 중에는 동점인 후보만 고를 수 있어요"); return; }
         if (tab == 0) renderCandidates(); else renderMap();
     }
 
@@ -314,18 +328,64 @@ public class RoomActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this)
                 .setTitle("보관함에서 후보 추가")
                 .setItems(names, (d, which) -> {
-                    RoomStore.Candidate added = RoomStore.get().addFromPlace(room, list.get(which));
-                    snack(added == null ? "이미 후보에 있는 장소예요" : "후보에 추가했어요!");
+                    RoomStore.Candidate same = RoomStore.get().findSame(room, list.get(which));
+                    RoomStore.Candidate added = same == null ? RoomStore.get().addFromPlace(room, list.get(which)) : null;
+                    snack(added != null ? "후보에 추가했어요!"
+                            : "이미 후보에 있어요 · " + same.name + " (" + same.voters.size() + "표)");
                     selectTab(0);
                 })
                 .setNegativeButton("닫기", null).show();
     }
 
+    /** 후보 카드를 길게 누르면 삭제 (추가한 사람·방장만) */
+    private void removeCandidate(RoomStore.Candidate c) {
+        confirmRemove(this, room, c, unconfirmed -> {
+            if (c.id.equals(selectedPin)) selectedPin = null;
+            render();
+            snack(unconfirmed ? "후보를 삭제하고 확정을 풀었어요. 코스를 다시 확정해 주세요" : "후보에서 삭제했어요");
+        }, this::snack);
+    }
+
+    interface OnRemoved { void done(boolean unconfirmed); }
+    interface OnMessage { void show(String message); }
+
+    /** 약속방·후보 상세가 같이 쓰는 삭제 확인 */
+    static void confirmRemove(android.content.Context ctx, RoomStore.Room room, RoomStore.Candidate c,
+                              OnRemoved onRemoved, OnMessage onDenied) {
+        if (!RoomStore.canRemove(room, c)) {
+            onDenied.show("후보는 추가한 사람이나 방장만 삭제할 수 있어요");
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        if (!c.voters.isEmpty() || !c.comments.isEmpty())
+            msg.append("받은 표 ").append(c.voters.size()).append("개와 의견 ").append(c.comments.size()).append("개도 함께 사라져요.");
+        else msg.append("보관함에 있는 장소는 그대로 남아요.");
+        if (room.course.contains(c.id)) msg.append("\n일정(코스)에서도 빠져요.");
+        new MaterialAlertDialogBuilder(ctx)
+                .setTitle("'" + c.name + "'을(를) 후보에서 삭제할까요?")
+                .setMessage(msg.toString())
+                .setPositiveButton("삭제", (d, w) -> onRemoved.done(RoomStore.get().removeCandidate(room, c)))
+                .setNegativeButton("취소", null).show();
+    }
+
     private void finishVote() {
-        RoomStore.get().draftCourse(room);
+        RoomStore.Draft draft = RoomStore.get().draftCourse(room);
+        if (!draft.ties.isEmpty()) {
+            filter = "전체";
+            selectTab(0);
+            String cats = android.text.TextUtils.join("·", draft.ties.keySet());
+            snack(draft.tiedAgain ? cats + "이(가) 또 동점이에요. 한 번 더 골라 주세요"
+                    : cats + " 1위가 동점이라 재투표해요");
+            return;
+        }
+        List<RoomStore.Candidate> skipped = draft.skipped;
         if (room.course.isEmpty()) { snack("표를 받은 후보가 아직 없어요. 가고 싶은 곳을 골라주세요"); return; }
         selectTab(2);
-        snack("투표를 마쳤어요! 표를 많이 받은 곳으로 코스를 만들었어요");
+        if (skipped.isEmpty()) { snack("투표를 마쳤어요! 업종마다 표를 가장 많이 받은 곳으로 코스를 만들었어요"); return; }
+        // 같은 업종이라 빠진 후보가 있으면 어떤 업종인지 알려 준다
+        Set<String> cats = new LinkedHashSet<>();
+        for (RoomStore.Candidate c : skipped) cats.add(c.category);
+        snack(android.text.TextUtils.join("·", cats) + "은(는) 1위 한 곳만 넣었어요. 더 가려면 '후보 더 넣기'를 눌러 주세요");
     }
 
     // ---------- 지도 ----------
@@ -364,9 +424,9 @@ public class RoomActivity extends AppCompatActivity {
                 .setTitle("코스에 넣을 후보")
                 .setMultiChoiceItems(names, checked, (d, i, on) -> checked[i] = on)
                 .setPositiveButton("넣기", (d, w) -> {
-                    for (int i = 0; i < rest.size(); i++) if (checked[i]) room.course.add(rest.get(i).id);
-                    if ("확정".equals(room.status)) room.status = "투표 중";
-                    render();
+                    boolean any = false;
+                    for (int i = 0; i < rest.size(); i++) if (checked[i]) { room.course.add(rest.get(i).id); any = true; }
+                    if (any) courseEdited(); else render();
                 })
                 .setNegativeButton("취소", null).show();
     }
@@ -388,10 +448,37 @@ public class RoomActivity extends AppCompatActivity {
     private void editTime(RoomStore.Candidate c) {
         int h = 12, m = 0;
         if (c.time.matches("\\d{1,2}:\\d{2}")) { String[] p = c.time.split(":"); h = Integer.parseInt(p[0]); m = Integer.parseInt(p[1]); }
-        new TimePickerDialog(this, (tp, hh, mm) -> {
-            c.time = String.format(Locale.KOREA, "%02d:%02d", hh, mm);
-            course.notifyDataSetChanged();
-        }, h, m, true).show();
+        com.example.androidproject.common.AppPickers.pickTime(this, c.name + " 방문 시간", h, m, (hh, mm) -> {
+            String next = String.format(Locale.KOREA, "%02d:%02d", hh, mm);
+            if (next.equals(c.time)) return;
+            c.time = next;
+            courseEdited();
+        });
+    }
+
+    /** 코스(순서·시간·장소)가 바뀌면 호출. 확정 상태였다면 풀고 알려준다. */
+    private void courseEdited() {
+        boolean wasConfirmed = RoomStore.get().unconfirm(room);
+        render();
+        if (wasConfirmed) snack("코스가 바뀌어서 확정을 풀었어요. 다시 확정해 주세요");
+    }
+
+    /** 1차 요구: 참여자 메뉴 (더미 목록). 방장 이전·내보내기는 서버 권한이 필요해 후속. */
+    private void showMembers() {
+        String nickname = new UserPrefs(this).getNickname();
+        String[] rows = new String[room.members.size()];
+        for (int i = 0; i < rows.length; i++) {
+            String m = room.members.get(i);
+            String label = m.equals("나") ? (nickname.isEmpty() ? "나" : nickname) + " (나)" : m;
+            if (m.equals(room.owner)) label += " · 방장";
+            rows[i] = label;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("참여자 " + room.members.size() + "명")
+                .setItems(rows, null)
+                .setPositiveButton("초대 코드 복사", (d, w) -> copyCode())
+                .setNegativeButton("닫기", null)
+                .show();
     }
 
     private void copyCode() {
@@ -431,13 +518,16 @@ public class RoomActivity extends AppCompatActivity {
 
         @Override public void onBindViewHolder(@NonNull H h, int pos) {
             RoomStore.Candidate c = items.get(pos);
-            boolean mine = c.voters.contains("나");
+            boolean revote = room.inRevote(c);
+            Set<String> shownVoters = RoomStore.shownVoters(room, c);
+            boolean mine = shownVoters.contains("나");
             h.icon.setImageResource(Ui.categoryIcon(c.category));
-            h.rank.setText(rankLabel(c, ranked));
+            h.rank.setText(revote ? "재투표 · 첫 투표 " + c.voters.size() + "표 동점" : rankLabel(c, ranked));
             h.name.setText(c.name);
             h.meta.setText(c.category + " · " + c.area);
-            h.who.setText(c.voters.isEmpty() ? (c.addedBy.equals("나") ? "내가 추가했어요" : c.addedBy + "님이 추가했어요") : c.voters.size() + "명이 골랐어요");
-            List<String> voters = new ArrayList<>(c.voters);
+            h.who.setText(revote ? (shownVoters.isEmpty() ? "아직 아무도 다시 고르지 않았어요" : shownVoters.size() + "명이 다시 골랐어요")
+                    : c.voters.isEmpty() ? (c.addedBy.equals("나") ? "내가 추가했어요" : c.addedBy + "님이 추가했어요") : c.voters.size() + "명이 골랐어요");
+            List<String> voters = new ArrayList<>(shownVoters);
             Ui.fillStack(h.voters, voters, 20, 4);
             h.checkIcon.setBackgroundResource(mine ? R.drawable.bg_check_on : R.drawable.bg_check_off);
             h.check.setContentDescription(c.name + (mine ? " 투표 취소" : "에 투표"));
@@ -445,6 +535,7 @@ public class RoomActivity extends AppCompatActivity {
             h.check.setOnClickListener(v -> toggleVote(c));
             h.card.setCardElevation(Ui.dp(RoomActivity.this, mine ? 4 : 1));
             h.itemView.setOnClickListener(v -> openCandidate(c.id));
+            h.itemView.setOnLongClickListener(v -> { removeCandidate(c); return true; });
         }
 
         @Override public int getItemCount() { return items.size(); }
@@ -492,7 +583,7 @@ public class RoomActivity extends AppCompatActivity {
                 new MaterialAlertDialogBuilder(RoomActivity.this)
                         .setTitle(c.name)
                         .setMessage("코스에서 뺄까요? 후보 목록에는 그대로 남아요")
-                        .setPositiveButton("빼기", (d, w) -> { room.course.remove(c.id); renderCourse(); })
+                        .setPositiveButton("빼기", (d, w) -> { room.course.remove(c.id); courseEdited(); })
                         .setNegativeButton("취소", null).show();
                 return true;
             });

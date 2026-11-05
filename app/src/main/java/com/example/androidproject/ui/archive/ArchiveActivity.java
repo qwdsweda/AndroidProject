@@ -13,6 +13,8 @@ import com.example.androidproject.common.SimpleTextWatcher;
 import com.example.androidproject.ui.place.PlaceDetailActivity;
 import com.example.androidproject.ui.share.ShareReceiveActivity;
 import com.example.androidproject.ui.share.PendingSourcesActivity;
+import com.example.androidproject.ui.map.MapPin;
+import com.example.androidproject.ui.room.RouteMapView;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -45,6 +47,14 @@ public class ArchiveActivity extends AppCompatActivity {
     private TextView empty;
     private PlaceAdapter adapter;
 
+    // 지도 보기
+    private boolean mapMode;
+    private String selectedPlace;
+    private View mapPane, mapCard;
+    private RouteMapView map;
+    private TextView mapTag, mapName, mapMeta;
+    private final List<Place> mapPlaces = new ArrayList<>();
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -54,6 +64,8 @@ public class ArchiveActivity extends AppCompatActivity {
             selectedRegion = savedInstanceState.getString("region", "전체 지역");
             restoredQuery = savedInstanceState.getString("query", "");
             filter = ArchiveFilter.valueOf(savedInstanceState.getString("filter", "ALL"));
+            mapMode = savedInstanceState.getBoolean("map", false);
+            selectedPlace = savedInstanceState.getString("selected_place");
         }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_archive);
@@ -80,6 +92,17 @@ public class ArchiveActivity extends AppCompatActivity {
         adapter = new PlaceAdapter(this::showDetail);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
+
+        mapPane = findViewById(R.id.archive_map_pane);
+        map = findViewById(R.id.archive_map);
+        mapCard = findViewById(R.id.archive_map_card);
+        mapTag = findViewById(R.id.archive_map_tag);
+        mapName = findViewById(R.id.archive_map_name);
+        mapMeta = findViewById(R.id.archive_map_meta);
+        map.setOnPinClick(pin -> { selectedPlace = pin.id; renderMap(new ArrayList<>(mapPlaces)); });
+        mapCard.setOnClickListener(v -> { Place p = find(selectedPlace); if (p != null) showDetail(p); });
+        findViewById(R.id.archive_view_list).setOnClickListener(v -> { mapMode = false; render(); });
+        findViewById(R.id.archive_view_map).setOnClickListener(v -> { mapMode = true; render(); });
 
         query = findViewById(R.id.archive_query);
         query.setText(restoredQuery);
@@ -116,10 +139,15 @@ public class ArchiveActivity extends AppCompatActivity {
             else empty.setText(filter.emptyMessage);
             empty.setVisibility(View.VISIBLE);
             list.setVisibility(View.GONE);
+            mapPane.setVisibility(View.GONE);
         } else {
             empty.setVisibility(View.GONE);
-            list.setVisibility(View.VISIBLE);
+            list.setVisibility(mapMode ? View.GONE : View.VISIBLE);
+            mapPane.setVisibility(mapMode ? View.VISIBLE : View.GONE);
         }
+        findViewById(R.id.archive_view_toggle).setVisibility(archiveEmpty ? View.GONE : View.VISIBLE);
+        renderViewToggle();
+        if (mapMode) renderMap(shown);
 
         MenuItem toggle = toolbar.getMenu().findItem(R.id.action_toggle_empty);
         toggle.setTitle(PlaceRepository.isEmptyForTest()
@@ -144,6 +172,56 @@ public class ArchiveActivity extends AppCompatActivity {
         return false;
     }
 
+    // ---------- 지도 보기 ----------
+    /** 지금 검색·필터에 걸린 장소만 핀으로 찍는다. 가고 싶은 곳은 파란 핀, 다녀오기만 한 곳은 회색 핀 */
+    private void renderMap(List<Place> shown) {
+        mapPlaces.clear();
+        mapPlaces.addAll(shown);
+        if (shown.isEmpty()) { map.showPins(new ArrayList<>(), false, null); mapCard.setVisibility(View.GONE); return; }
+        if (find(selectedPlace) == null) selectedPlace = shown.get(0).id;
+        List<MapPin> pins = new ArrayList<>();
+        for (Place p : shown) {
+            float[] xy = mapPosition(p);
+            pins.add(new MapPin(p.id, p.hasCoordinates() ? p.latitude : Double.NaN, p.hasCoordinates() ? p.longitude : Double.NaN, xy[0], xy[1], p.wantToGo || !p.visited, p));
+        }
+        map.showPins(pins, false, selectedPlace);
+        Place p = find(selectedPlace);
+        mapCard.setVisibility(View.VISIBLE);
+        mapTag.setText(p.wantToGo && p.visited ? "가고 싶은 곳 · 다녀온 곳" : p.visited ? "다녀온 곳" : "가고 싶은 곳");
+        mapName.setText(p.displayName());
+        String where = p.address.isEmpty() ? p.region : p.address;
+        mapMeta.setText(p.category + (where.isEmpty() ? "" : " · " + where));
+        mapCard.setContentDescription(p.displayName() + ", " + mapTag.getText() + ", 자세히 보기");
+    }
+
+    /**
+     * ⚠ 예시 위치. 좌표(위도·경도)가 없는 장소는 id로 늘 같은 자리(0~1)를 만든다.
+     * 보관함의 모든 장소에 좌표가 있으면 RouteMapView가 이 값 대신 실제 상대 위치로 찍는다.
+     */
+    static float[] mapPosition(Place p) {
+        int h = (p.id + "|" + p.address).hashCode();
+        float x = 0.08f + ((h & 0xffff) / 65535f) * 0.84f;
+        float y = 0.10f + (((h >>> 16) & 0xffff) / 65535f) * 0.66f;
+        return new float[]{x, y};
+    }
+
+    private Place find(String id) {
+        if (id == null) return null;
+        for (Place p : mapPlaces) if (p.id.equals(id)) return p;
+        return null;
+    }
+
+    private void renderViewToggle() {
+        TextView listTab = findViewById(R.id.archive_view_list), mapTab = findViewById(R.id.archive_view_map);
+        for (TextView v : new TextView[]{listTab, mapTab}) {
+            boolean on = (v == mapTab) == mapMode;
+            v.setBackgroundResource(on ? R.drawable.bg_tab_on : 0);
+            v.setTextColor(androidx.core.content.ContextCompat.getColor(this, on ? R.color.blue_600 : R.color.gray_500));
+            v.setSelected(on);
+            v.setContentDescription(v.getText() + "로 보기" + (on ? ", 선택됨" : ""));
+        }
+    }
+
     /** 별도 상세 화면 대신 간단한 대화상자 (1차 요구서 허용 범위) */
     private void showDetail(Place place) {
         startActivity(new Intent(this, PlaceDetailActivity.class).putExtra("place_id", place.id));
@@ -153,6 +231,7 @@ public class ArchiveActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("category", selectedCategory); state.putString("region", selectedRegion);
         state.putString("query", query.getText().toString()); state.putString("filter", filter.name());
+        state.putBoolean("map", mapMode); state.putString("selected_place", selectedPlace);
         super.onSaveInstanceState(state);
     }
     private void updateSpinners() {

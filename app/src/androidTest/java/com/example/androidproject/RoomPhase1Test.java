@@ -67,7 +67,7 @@ public class RoomPhase1Test {
         for (RoomStore.Room room : store.rooms()) places += room.candidates.size();
         assertTrue(store.rooms().size() >= 2);
         assertTrue(places >= 6);
-        RoomStore.Room sample = store.join(" moa-2024 ");
+        RoomStore.Room sample = store.join(" ss24k ");
         assertNotNull(sample);
         assertTrue(sample.members.size() >= 3);
         assertTrue(sample.messages.size() >= 5);
@@ -104,7 +104,7 @@ public class RoomPhase1Test {
 
     @Test public void candidateCommentsAndVotesStaySeparate() {
         RoomStore store = RoomStore.get();
-        RoomStore.Room sample = store.join("MOA-2024");
+        RoomStore.Room sample = store.join("SS24K");
         RoomStore.Candidate candidate = sample.candidates.get(0);
         int comments = candidate.comments.size(), messages = sample.messages.size();
         assertFalse(store.addComment(candidate, " \n", prefs.getNickname()));
@@ -195,10 +195,11 @@ public class RoomPhase1Test {
         ui(() -> name.setText("일시 입력 검수"));
         click("android:id/button1");
         assertTrue(((TextView) windowView(resource(R.id.create_room_error))).getText().toString().contains("날짜"));
-        click(resource(R.id.create_room_date)); click("android:id/button1");
+        // 날짜는 Material 달력(확인 = confirm_button), 시간은 휠 바텀시트(확인 = time_ok)
+        click(resource(R.id.create_room_date)); click(resource(com.google.android.material.R.id.confirm_button));
         click("android:id/button1");
         assertTrue(((TextView) windowView(resource(R.id.create_room_error))).getText().toString().contains("시간"));
-        click(resource(R.id.create_room_time)); click("android:id/button1");
+        click(resource(R.id.create_room_time)); click(resource(R.id.time_ok));
         Instrumentation.ActivityMonitor monitor = instrumentation.addMonitor(RoomActivity.class.getName(), null, false);
         try {
             click("android:id/button1");
@@ -221,7 +222,7 @@ public class RoomPhase1Test {
     }
 
     @Test public void candidateUiAndOriginalTabsWork() throws Exception {
-        RoomStore.Room room = RoomStore.get().join("MOA-2024");
+        RoomStore.Room room = RoomStore.get().join("SS24K");
         RoomStore.Candidate candidate = room.candidates.get(0);
         CandidateActivity detail = launch(CandidateActivity.class, new Intent().putExtra(RoomActivity.EXTRA_ROOM, room.id)
                 .putExtra(CandidateActivity.EXTRA_CANDIDATE, candidate.id));

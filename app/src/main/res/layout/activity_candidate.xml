@@ -22,6 +22,24 @@
             android:contentDescription="@string/back"
             android:src="@drawable/ic_arrow_back"
             app:tint="@color/gray_900" />
+
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+
+        <!-- 추가한 사람·방장에게만 보인다 -->
+        <TextView
+            android:id="@+id/cand_delete"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginEnd="@dimen/space_3"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center"
+            android:minWidth="48dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:text="후보 삭제"
+            android:textColor="@color/gray_500"
+            android:textSize="14sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <androidx.core.widget.NestedScrollView
@@ -170,6 +188,17 @@
                 android:background="?attr/selectableItemBackground"
                 android:gravity="center"
                 android:text="일정에 넣기"
+                android:textColor="@color/blue_600"
+                android:textSize="14sp" />
+
+            <!-- 다른 사람이 올린 후보를 내 개인 보관함(가고 싶은 곳)으로 -->
+            <TextView
+                android:id="@+id/detail_save"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="?attr/selectableItemBackground"
+                android:gravity="center"
+                android:text="내 보관함에 저장"
                 android:textColor="@color/blue_600"
                 android:textSize="14sp" />
         </LinearLayout>

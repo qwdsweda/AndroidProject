@@ -37,12 +37,20 @@
             android:paddingBottom="0dp"
             android:textSize="14sp" />
 
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/archive_filter"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_2"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/archive_filter"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
             app:chipSpacingHorizontal="6dp"
+            app:singleLine="true"
             app:selectionRequired="true"
             app:singleSelection="true">
 
@@ -68,6 +76,35 @@
                 android:layout_height="wrap_content"
                 android:text="@string/filter_visited" />
         </com.google.android.material.chip.ChipGroup>
+
+            <!-- 목록 / 지도 보기 전환 (약속방 탭과 같은 모양) -->
+            <LinearLayout
+                android:id="@+id/archive_view_toggle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_gray_box"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <TextView
+                    android:id="@+id/archive_view_list"
+                    style="@style/RoomTab"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="목록" />
+
+                <TextView
+                    android:id="@+id/archive_view_map"
+                    style="@style/RoomTab"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="지도" />
+            </LinearLayout>
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -109,6 +146,86 @@
             android:paddingTop="@dimen/space_1"
             android:paddingEnd="@dimen/space_5"
             android:paddingBottom="@dimen/space_4" />
+
+        <!-- 지도 보기 (시뮬레이션 지도: 위치는 지도 SDK 연결 전 예시) -->
+        <LinearLayout
+            android:id="@+id/archive_map_pane"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/space_5"
+            android:paddingTop="@dimen/space_2"
+            android:paddingEnd="@dimen/space_5"
+            android:visibility="gone">
+
+            <com.example.androidproject.ui.room.RouteMapView
+                android:id="@+id/archive_map"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:contentDescription="보관함 장소 지도 (예시)" />
+
+            <TextView
+                android:id="@+id/archive_map_legend"
+                style="@style/Text.App.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="파란 핀 가고 싶은 곳 · 회색 핀 다녀온 곳 · 위치는 예시예요"
+                android:textColor="@color/gray_500" />
+
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/archive_map_card"
+                style="@style/Widget.App.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:clickable="true"
+                android:focusable="true"
+                app:contentPadding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/archive_map_tag"
+                            style="@style/Text.App.Caption"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content" />
+
+                        <TextView
+                            android:id="@+id/archive_map_name"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/gray_900"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/archive_map_meta"
+                            style="@style/Text.App.Caption"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_right"
+                        app:tint="@color/gray_500" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/archive_empty"

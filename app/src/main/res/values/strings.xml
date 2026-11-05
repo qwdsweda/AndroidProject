@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">장소 모으기</string>
+    <string name="app_name">모아밥</string>
 
     <!-- 초기 화면 -->
     <string name="start_title">장소 모으기</string>

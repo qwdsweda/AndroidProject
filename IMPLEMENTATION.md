@@ -87,7 +87,7 @@ Android Studio에서 이 폴더를 열고 실행한다. 기존 Java/XML 및 Mate
 ### ⚠ 제안 프로토타입 (나준상 담당 범위, 새 파일만 추가)
 | 파일 | 내용 | 실제 동작 | 시뮬레이션 |
 |---|---|---|---|
-| `ui/main/MainActivity` | 홈 · 약속 목록, 약속 만들기, 코드로 참여 | 방 만들기, 더미 코드 참여(`MOA-2024`) | 서버 저장 없음 |
+| `ui/main/MainActivity` | 홈 · 약속 목록, 약속 만들기, 코드로 참여 | 방 만들기, 더미 코드 참여(`SS24K`·`BS7N2`·`YN11B`, 11-02 변경) | 서버 저장 없음 |
 | `ui/room/RoomActivity` | 약속방: 후보 투표 / 지도 / 일정 탭 | 내 투표·순위 재계산(공동 순위), 업종 필터, 보관함 장소를 후보로 추가, 투표 완료→코스 초안, 순서 끌기·시간 변경·확정 | 다른 참여자 표 |
 | `ui/room/CandidateActivity` | 후보 상세 · 의견 | 나도 갈래요, 의견 보내기, 일정에 넣기 | 원본 열기, 다른 참여자 의견 |
 | `ui/room/RouteMapView` | 지도·경로 | 핀 선택 | 지도 SDK 없이 그린 가짜 지도 |
@@ -100,3 +100,63 @@ Android Studio에서 이 폴더를 열고 실행한다. 기존 Java/XML 및 Mate
 - 에뮬레이터(Medium_Phone, API 37) 화면 캡처: `verification/capture.ps1` → `verification/shots/`. 초기·홈·약속방 후보/투표 후/지도/일정·후보 상세·보관함 8장 확인.
 - 기존 계측 테스트 `connectedDebugAndroidTest -PverificationInstall` 통과.
 - 디버그 빌드 전용 화면 바로 열기: `adb shell am start -S -n com.example.androidproject/.ui.start.StartActivity --es debug_screen room --ei tab 1` (값: room, candidate, archive).
+
+---
+
+## 2026-11-02 약속방 1차 보완 · 앱 이름 · 추가 기능 (`fix/room-phase1`)
+
+이송은이 나준상 대신 약속방 범위를 작업했다. 나준상 담당 파일(`RoomStore`, `RoomActivity`, `CandidateActivity`, `MainActivity`, `RoomCreationDialog`)을 직접 고쳤으니 합칠 때 같이 확인해 주세요.
+
+### 1. 1차 요구사항 보완
+- **초대 코드: 영문 대문자 + 숫자 5자리.** 영문·숫자를 하나 이상씩 섞고, 헷갈리는 O/0, I/1/L은 뺀다. 입력할 때 공백·하이픈은 지우고 대문자로 바꾼다. 더미 코드는 `SS24K`(성수), `BS7N2`(부산), `YN11B`(연남).
+- **확정된 코스를 고치면 확정을 푼다.** 순서 끌기, 시간 변경, 코스에서 빼기·넣기 모두 해당. "다시 확정해 주세요" 안내.
+- **후보 중복 판정:** 같은 보관함 장소(placeId)이거나 이름과 주소가 모두 같으면 같은 후보. 이름이 같아도 주소가 다르면 다른 지점으로 본다. 중복이면 기존 후보 이름과 표 수를 알려 준다.
+- **참여자 목록:** 약속방 상단 참여자 영역을 누르면 목록(나·방장 표시)과 초대 코드 복사.
+
+### 2. 앱 이름 · 로고
+- 앱 이름 **모아밥** ("모아봐" 말장난). `strings.xml`의 `app_name`.
+- 홈·첫 화면 로고는 **Bagel Fat One**(SIL OFL 1.1, `res/font/bagel_fat_one.ttf`) 한글 워드마크.
+  - 테마에 `fontFamily`(Pretendard)가 지정돼 있어 `android:fontFamily`만으로는 덮어써진다. 로고 TextView에는 `app:fontFamily`도 같이 넣어야 한다.
+- 런처 아이콘: 파란 배경(`blue_600`)에 흰 "모". adaptive·round·monochrome 포함 (`mipmap-*`).
+
+### 3. 추가 기능
+| 기능 | 내용 | 파일 |
+|---|---|---|
+| 보관함 지도 보기 | 필터 줄 오른쪽 **목록 \| 지도** 전환. 검색·필터에 걸린 장소만 핀으로 표시(가고 싶은 곳 파랑, 다녀온 곳 회색). 핀 → 카드 → 장소 상세 | `ArchiveActivity`, `activity_archive.xml`, `RouteMapView` |
+| 후보 삭제 | 후보 카드·지도 카드 길게 누르기, 또는 후보 상세의 "후보 삭제". **추가한 사람이나 방장만.** 받은 표·의견도 함께 지워지고, 코스에 있었으면 코스에서 빠지며 확정이 풀린다. 보관함 장소는 그대로 | `RoomStore.removeCandidate/canRemove`, `RoomActivity.confirmRemove`, `CandidateActivity` |
+| 날짜·시간 선택 | 기본 DatePicker/시계 다이얼이 잘 안 보여서 교체. 날짜는 Material 달력(지난 날짜 선택 불가), 시간은 **오전/오후·시·분(5분 단위) 휠** 바텀시트. 시간 표시는 "오후 1:30" 형식 | `common/AppPickers`, `sheet_time_picker.xml`, `themes.xml` |
+| 코스 초안: 업종별 1곳 | "투표 완료" 시 **업종마다 표를 가장 많이 받은 한 곳씩** 코스에 넣는다(예전: 득표순 4곳이라 식당만 3곳 들어갈 수 있었음). 순서는 식당 → 전시·야외·쇼핑·기타 → 카페, 시간은 12:00부터 1시간 30분 간격. 같은 업종이라 빠진 후보는 안내 | `RoomStore.draftCourse` |
+| 재투표 | 같은 업종 1위가 **동점이면 코스를 만들지 않고 재투표**. 동점 후보만 보이고 업종마다 한 곳만 고른다. 또 동점이면 남은 후보로 다시. 첫 투표 표는 그대로 두고 재투표 표(`revoters`)를 따로 센다. 방 상태 "재투표 중" | `RoomStore`, `RoomActivity`, `CandidateActivity`, `activity_room.xml` |
+
+### 4. 앞단에서 더 한 것 (같은 날 추가)
+| 기능 | 내용 | 파일 |
+|---|---|---|
+| 후보 → 내 보관함 저장 | 후보 상세 아래 **"내 보관함에 저장"**. '가고 싶은 곳'으로 저장하고 업종 이름을 보관함 기준으로 바꾼다(식당→음식점 등). 메모에 어느 약속방 후보였는지 남긴다. 이미 있으면 "내 보관함에 있어요"(보관함에서 올린 후보, 같은 후보, 이름·주소가 같은 장소). 저장 후 "보기"로 장소 상세 | `CandidateActivity`, `RoomStore.toPlace/savedPlaceId`, `activity_candidate.xml` |
+| 재투표 시연용 예시 방 | **합정 저녁** (`HJ7R3`, 방장 나): 식당 두 곳이 2표 동점. 후보 탭에서 "투표 완료"를 누르면 재투표가 열린다 | `RoomStore.seed` |
+| 지도 SDK 붙일 준비 | 지도 SDK와 무관한 핀 `ui/map/MapPin`(위도·경도 + 예시 위치)과 화면이 지도에 요구하는 것 `ui/map/PlaceMapView`. 가짜 지도 `RouteMapView`가 이걸 구현한다. `Place`·후보에 위도·경도(모르면 NaN) 추가, 보관함에 저장(`lat`/`lng`, 있을 때만). 장소를 고칠 때 주소가 그대로면 좌표 유지. 모든 핀에 좌표가 있으면 가짜 지도도 실제 상대 위치(북쪽 위)로 찍는다(`MapProjection`) | `ui/map/*`, `RouteMapView`, `Place`, `PlaceRepository`, `PlaceEditActivity`, `ArchiveActivity` |
+
+**실제 지도로 바꾸는 방법:** 네이버·카카오·구글 지도 중 하나를 정해 키를 발급받고(패키지명·서명 SHA-1 등록), 그 지도 뷰를 감싼 클래스가 `PlaceMapView`를 구현하게 한 뒤 레이아웃의 `RouteMapView`만 바꾼다. 화면 코드는 `showPins`/`setOnPinClick`만 쓰므로 그대로 둔다. 좌표는 아직 채우는 곳이 없다 → 아래 서버 항목.
+
+### 5. 서버·팀이 정해야 하는 것 (구현 완료로 주장하지 않음)
+**서버가 해야 하는 것**
+| 항목 | 현재 | 필요한 것 |
+|---|---|---|
+| 장소 좌표 | 위도·경도 칸만 있고 채우는 곳 없음 | 장소 검색 API 결과에 위도·경도 |
+| 재투표를 여럿이 | 서버가 없어 나만 다시 고를 수 있음 → 내 한 표로 정해짐 | 투표 API, 실시간 반영 |
+| 후보에서 원본 열기 | 안내 문구만 | 원본 링크 API (링크만 오면 여는 건 앞단) |
+| 방장 이전·내보내기 | 없음 (참여자 목록만) | 서버 권한 |
+| 후보 → 보관함 저장 동기화 | 기기에만 저장 | 보관함 저장 API |
+
+**팀이 먼저 정해야 하는 것** (정한 뒤 서버가 구현)
+| 항목 | 현재 |
+|---|---|
+| 투표 마감 | "투표 완료"를 누르면 바로 집계. 마감 시간·전원 투표 여부 등 규칙 없음 |
+| 후보 삭제 권한 | 추가한 사람 + 방장 (화면 판단만, 서버 검사 필요) |
+| 지도 SDK 선택 | 네이버 / 카카오 / 구글 |
+
+### 검증
+- 계측 테스트 22개 통과 (`connectedDebugAndroidTest -PverificationInstall`): LocalFeatureTest 4, RoomPhase1Test 7, RoomPhase1FixTest 11.
+  - `RoomPhase1FixTest`: 초대 코드, 확정 해제, 후보 중복, 참여자 메뉴, 후보 삭제, 업종별 1곳 코스, 재투표(동점 → 또 동점 → 결정), 합정 예시 방 재투표, 후보 → 보관함 저장, 좌표 저장, 지도 좌표 변환.
+  - `RoomPhase1Test`: 약속 만들기 테스트를 새 날짜·시간 선택 창의 확인 버튼(`confirm_button`, `time_ok`)으로 바꿨다.
+- 에뮬레이터에서 첫 화면·홈 로고, 런처 아이콘, 보관함 지도, 후보 삭제 확인, 날짜·시간 선택, 업종별 코스, 재투표 화면을 직접 확인.
+- `verification/tap.ps1 "버튼 글자"`: 화면에서 글자(또는 설명)가 같은 요소를 찾아 누른다. `-Contains`(부분 일치), `-Long`(길게 누르기).

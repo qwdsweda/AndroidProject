@@ -15,6 +15,8 @@ import androidx.core.widget.NestedScrollView;
 
 import com.example.androidproject.R;
 import com.example.androidproject.common.InsetsHelper;
+import com.example.androidproject.data.Place;
+import com.example.androidproject.data.PlaceRepository;
 import com.example.androidproject.data.RoomStore;
 import com.example.androidproject.data.UserPrefs;
 import com.google.android.material.snackbar.Snackbar;
@@ -29,7 +31,7 @@ public class CandidateActivity extends AppCompatActivity {
 
     private RoomStore.Room room;
     private RoomStore.Candidate cand;
-    private TextView votes, voteText, courseBtn;
+    private TextView votes, voteText, courseBtn, saveBtn;
     private ImageView voteCheck;
     private View voteBtn;
     private LinearLayout comments;
@@ -58,7 +60,10 @@ public class CandidateActivity extends AppCompatActivity {
         voteBtn = findViewById(R.id.detail_vote);
         voteCheck = findViewById(R.id.detail_vote_check);
         voteText = findViewById(R.id.detail_vote_text);
-        voteBtn.setOnClickListener(v -> { RoomStore.get().toggleVote(room, cand); renderVote(); });
+        voteBtn.setOnClickListener(v -> {
+            if (!RoomStore.get().toggleVote(room, cand)) { snack("재투표 중에는 동점인 후보만 고를 수 있어요"); return; }
+            renderVote();
+        });
 
         comments = findViewById(R.id.detail_comments);
         scroll = findViewById(R.id.cand_scroll);
@@ -70,19 +75,72 @@ public class CandidateActivity extends AppCompatActivity {
         courseBtn.setOnClickListener(v -> {
             if (room.course.contains(cand.id)) { snack("이미 코스에 있어요"); return; }
             room.course.add(cand.id);
+            boolean unconfirmed = RoomStore.get().unconfirm(room);
             renderCourseBtn();
-            snack("코스 마지막에 넣었어요!");
+            snack(unconfirmed ? "코스 마지막에 넣고 확정을 풀었어요. 약속방에서 다시 확정해 주세요" : "코스 마지막에 넣었어요!");
         });
         findViewById(R.id.cand_back).setOnClickListener(v -> finish());
+        View delete = findViewById(R.id.cand_delete);
+        delete.setVisibility(RoomStore.canRemove(room, cand) ? View.VISIBLE : View.GONE);
+        delete.setOnClickListener(v -> RoomActivity.confirmRemove(this, room, cand, unconfirmed -> {
+            // 약속방으로 돌아가서 결과를 알려 준다
+            android.widget.Toast.makeText(this, unconfirmed ? "후보를 삭제하고 확정을 풀었어요" : "후보에서 삭제했어요",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            finish();
+        }, this::snack));
+
+        saveBtn = findViewById(R.id.detail_save);
+        saveBtn.setOnClickListener(v -> saveToArchive());
 
         renderVote();
         renderComments();
         renderCourseBtn();
+        renderSaveBtn();
+    }
+
+    @Override protected void onResume() { super.onResume(); if (saveBtn != null) renderSaveBtn(); }
+
+    // ---------- 내 보관함에 저장 ----------
+    /** 이미 내 보관함에 있는 장소면 그 장소 (보관함에서 올린 후보거나, 이름·주소가 같은 장소) */
+    private Place savedPlace() {
+        try {
+            PlaceRepository repo = new PlaceRepository(this);
+            Place p = repo.find(cand.placeId.isEmpty() ? RoomStore.savedPlaceId(cand) : cand.placeId);
+            if (p != null) return p;
+            // 같은 이름·같은 주소(둘 다 비었으면 이름만)인 장소도 이미 있는 것으로 본다
+            for (Place q : repo.getMyPlaces())
+                if (q.displayName().equals(cand.name) && q.address.equals(cand.address)) return q;
+            return null;
+        } catch (Exception e) { return null; }
+    }
+
+    private void renderSaveBtn() {
+        boolean saved = savedPlace() != null;
+        saveBtn.setText(saved ? "내 보관함에 있어요" : "내 보관함에 저장");
+        saveBtn.setTextColor(getColor(saved ? R.color.gray_500 : R.color.blue_600));
+    }
+
+    private void saveToArchive() {
+        Place existing = savedPlace();
+        if (existing != null) { openPlace(existing.id, "이미 내 보관함에 있어요"); return; }
+        Place place = RoomStore.toPlace(cand, room);
+        try { new PlaceRepository(this).save(place); }
+        catch (Exception e) { snack("보관함에 저장하지 못했어요. 저장 공간을 확인해 주세요"); return; }
+        renderSaveBtn();
+        openPlace(place.id, "내 보관함에 '가고 싶은 곳'으로 저장했어요");
+    }
+
+    private void openPlace(String placeId, String message) {
+        Snackbar.make(findViewById(R.id.cand_root), message, Snackbar.LENGTH_LONG)
+                .setAction("보기", v -> startActivity(new android.content.Intent(this,
+                        com.example.androidproject.ui.place.PlaceDetailActivity.class).putExtra("place_id", placeId)))
+                .show();
     }
 
     private void renderVote() {
-        boolean mine = cand.voters.contains("나");
-        votes.setText(cand.voters.size() + "명이 가고 싶어해요");
+        java.util.Set<String> shown = RoomStore.shownVoters(room, cand);
+        boolean mine = shown.contains("나");
+        votes.setText(room.inRevote(cand) ? "재투표 중 · " + shown.size() + "명이 다시 골랐어요" : shown.size() + "명이 가고 싶어해요");
         voteCheck.setBackgroundResource(mine ? R.drawable.bg_check_on : R.drawable.bg_check_off);
         voteText.setTextColor(getColor(mine ? R.color.blue_600 : R.color.gray_500));
         voteBtn.setSelected(mine);

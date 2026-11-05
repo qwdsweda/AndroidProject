@@ -99,4 +99,22 @@ public class MapPlaceTest {
             instrumentation.runOnMainSync(main::finish);instrumentation.removeMonitor(monitor);
         }
     }
+
+    @org.junit.Test public void legacyBranchCoordinatesMigrateWithoutLosingMainMetadata() throws Exception {
+        android.content.Context context=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().getTargetContext();
+        android.content.SharedPreferences prefs=context.getSharedPreferences("place_front_local",0);
+        String backup=prefs.getString("places","[]");
+        try {
+            org.json.JSONObject old=new org.json.JSONObject().put("id","legacy-branch").put("name","가게")
+                    .put("lat",37.55).put("lng",126.92).put("note","개인 메모");
+            prefs.edit().putString("places",new org.json.JSONArray().put(old).toString()).commit();
+            PlaceRepository repo=new PlaceRepository(context);
+            Place loaded=repo.find("legacy-branch");
+            assertTrue(loaded.hasCoordinates());assertEquals(37.55,loaded.latitude,1e-9);
+            repo.save(loaded);
+            org.json.JSONObject saved=new org.json.JSONArray(prefs.getString("places","[]")).getJSONObject(0);
+            assertTrue(saved.has("latitude"));assertFalse(saved.has("lat"));
+            assertEquals("개인 메모",repo.find("legacy-branch").sourceNote);
+        } finally { prefs.edit().putString("places",backup).commit(); }
+    }
 }
