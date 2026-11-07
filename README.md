@@ -1,3 +1,17 @@
+# 모아밥 개발 현황
+
+2026-11-05: `main`의 네이버 지도 구현과 `fix/room-phase1` 프론트 보완을 병합했다.
+
+- [1차 프론트 검수와 병합 내용](FRONTEND_AUDIT.md)
+- [Python 백엔드 실행·API 규격·Android 연결](BACKEND_API.md)
+- [네이버 지도와 검색 키 설정](NAVER_MAP_SETUP.md)
+
+백엔드 실행: `python3 server/api.py`. 개인 보관함은 기기에 저장한다. 공유 약속방 API와 Android 공용 클라이언트는 구현됐으며, 기존 화면의 `RoomStore`는 아직 메모리 시연용이다. 화면별 서버 전환은 연결 문서의 담당 지점을 참고한다.
+
+아래는 기존 프론트 작업 기록이다. 최신 상태는 위 두 문서를 기준으로 확인한다.
+
+---
+
 # 장소 모으기 — 프론트 1차 (이송은 담당 화면)
 
 네이버 지도와 실제 점포 검색 설정: [NAVER_MAP_SETUP.md](NAVER_MAP_SETUP.md).

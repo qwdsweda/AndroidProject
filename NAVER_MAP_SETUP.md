@@ -38,7 +38,7 @@ PLACE_SEARCH_PORT=8765
 Android Studio의 Terminal에서 프로젝트 루트를 기준으로 실행한다. Python 3 외에 추가 패키지는 필요 없다.
 
 ```sh
-python3 server/place_search.py
+python3 server/api.py
 ```
 
 이 터미널을 켜 둔 채 Gradle Sync 후 앱을 실행한다. `http://127.0.0.1:8765/health`의 `configured: true`는 키 입력 여부만 뜻하며 인증 성공을 보장하지 않는다.
