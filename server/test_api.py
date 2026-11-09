@@ -13,10 +13,13 @@ from store import ApiError, Store
 
 
 class BackendTest(unittest.TestCase):
+    def make_store(self):
+        return Store(self.path)
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.path = Path(self.temp.name)/'test.sqlite3'
-        self.store = Store(self.path)
+        self.store = self.make_store()
         self.a = self.store.call('POST', '/v1/sessions', {'nickname': '같은이름'})
         self.b = self.store.call('POST', '/v1/sessions', {'nickname': '같은이름'})
         self.outsider = self.store.call('POST', '/v1/sessions', {'nickname': '외부'})
@@ -51,11 +54,12 @@ class BackendTest(unittest.TestCase):
         c = self.candidate()
         self.vote(c)
         self.call('POST', self.root+'/messages', {'text':'계속 남아요'})
-        self.store = Store(self.path)
+        self.store = self.make_store()
         self.assertEqual('계속 남아요', self.get()['messages'][0]['text'])
         self.assertEqual([self.a['id']], self.get()['candidates'][0]['voters'])
         with self.store.connect() as db:
-            self.assertNotEqual(self.a['token'], db.execute('SELECT token_hash FROM users WHERE id=?', (self.a['id'],)).fetchone()[0])
+            self.store.begin(db, False)
+            self.assertNotEqual(self.a['token'], db.execute('SELECT token_hash FROM users WHERE id=?', (self.a['id'],)).fetchone()['token_hash'])
 
     def test_member_isolation_and_same_nickname(self):
         with self.assertRaises(ApiError) as e:

@@ -29,6 +29,7 @@
         <activity android:name=".ui.main.MainActivity" android:exported="false" />
 
         <!-- ⚠ 제안 프로토타입: 약속방(후보 투표·지도·코스)과 후보 상세·의견. 나준상 담당 범위 -->
+        <activity android:name=".ui.room.SharedRoomActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.room.RoomActivity" android:exported="false" />
         <activity android:name=".ui.room.CandidateActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 

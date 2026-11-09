@@ -23,7 +23,9 @@ public final class PlaceSearchClient {
         if(!"https".equals(endpoint.getScheme()) && !local) throw new IOException("장소 검색 연결 설정을 확인해 주세요.");
         String url=base.replaceAll("/+$", "")+"/v1/places/search?query="+Uri.encode(query);
         HttpURLConnection connection=(HttpURLConnection)new URL(url).openConnection();
-        connection.setConnectTimeout(5000); connection.setReadTimeout(12000);
+        if (BuildConfig.TEAM_MODE && !BuildConfig.MOA_TEAM_KEY.isEmpty())
+            connection.setRequestProperty("X-Moa-Team-Key",BuildConfig.MOA_TEAM_KEY);
+        connection.setConnectTimeout(5000); connection.setReadTimeout(BuildConfig.TEAM_MODE ? 60000 : 12000);
         connection.setInstanceFollowRedirects(false); connection.setRequestProperty("Accept","application/json");
         try {
             int code=connection.getResponseCode();

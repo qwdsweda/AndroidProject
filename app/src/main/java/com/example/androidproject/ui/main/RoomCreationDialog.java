@@ -19,7 +19,7 @@ import java.util.Locale;
 
 /** 날짜/시간 선택과 화면 검증. 저장은 RoomStore에서 담당한다. */
 final class RoomCreationDialog {
-    interface Listener { void onCreated(RoomStore.Room room); }
+    interface Listener { void onSubmit(String name, long appointment); }
 
     static void show(AppCompatActivity activity, Listener listener) {
         View form = LayoutInflater.from(activity).inflate(R.layout.dialog_create_room, null);
@@ -69,9 +69,8 @@ final class RoomCreationDialog {
                 error.setVisibility(View.VISIBLE);
                 return;
             }
-            RoomStore.Room room = RoomStore.get().create(value, selected.getTimeInMillis());
             dialog.dismiss();
-            listener.onCreated(room);
+            listener.onSubmit(value, selected.getTimeInMillis());
         }));
         dialog.show();
     }

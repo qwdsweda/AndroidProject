@@ -1,0 +1,47 @@
+package com.example.androidproject.data;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** API helpers for foreground team screens. Keep the same key on ambiguous transport failures. */
+public final class TeamCalls {
+    public interface Result { void accept(JSONObject value); }
+    public interface Error { void accept(Exception error); }
+    public static RoomApi.Callback callback(Result result, Error error) {
+        return new RoomApi.Callback() {
+            public void success(JSONObject value) { result.accept(value); }
+            public void failure(Exception e) { error.accept(e); }
+        };
+    }
+    public static JSONObject body(Object... pairs) {
+        JSONObject b=new JSONObject();
+        try { for(int i=0;i<pairs.length;i+=2) b.put((String)pairs[i],pairs[i+1]); }
+        catch(JSONException e) { throw new IllegalArgumentException(e); }
+        return b;
+    }
+    private String signature="", key="";
+    private boolean pending;
+    public boolean writing(){return pending;}
+    public void write(RoomApi api,String method,String path,JSONObject body,Result success,Error failure) {
+        if(pending) return;
+        String next=method+path+body.toString();
+        if(!next.equals(signature)){ signature=next; key=RoomApi.newRequestId(); }
+        pending=true;
+        api.request(method,path,body,key,callback(value -> {
+            pending=false; signature=""; success.accept(value);
+        }, e -> {
+            pending=false;
+            if(e instanceof RoomApi.ApiException && ((RoomApi.ApiException)e).status<500) signature="";
+            failure.accept(e);
+        }));
+    }
+    public static String message(Exception e) {
+        if(e instanceof RoomApi.ApiException){
+            RoomApi.ApiException api=(RoomApi.ApiException)e;
+            if(api.status==404)return "해당 방이나 초대 코드를 찾지 못했어요.";
+            if(api.code.equals("TEAM_ONLY"))return "팀 접속 키를 확인해 주세요.";
+            return api.getMessage();
+        }
+        return "서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    }
+}

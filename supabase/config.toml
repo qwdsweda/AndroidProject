@@ -1,0 +1,3 @@
+project_id = "moa-team"
+[functions.moa-api]
+verify_jwt = false # This private test build uses its team gate plus per-install room sessions.

@@ -1,0 +1,24 @@
+name: Build RunPod team API
+on:
+  workflow_dispatch:
+  push:
+    tags: ["moa-worker-*"]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push Linux AMD64 image
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}-api:${GITHUB_SHA}"
+          docker build --platform linux/amd64 -t "$image" server
+          docker push "$image"
+          echo "RunPod image: \`$image\`" >> "$GITHUB_STEP_SUMMARY"

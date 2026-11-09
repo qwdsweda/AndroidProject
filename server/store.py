@@ -87,12 +87,17 @@ class Store:
         db.execute('PRAGMA foreign_keys=ON')
         return db
 
+    room_order = 'r.rowid'
+
+    def begin(self, db, write):
+        db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+
     def call(self, method, path, data=None, token="", request_id="", query=None):
         data = {} if data is None else data
         require(isinstance(data, dict), "Expected JSON object")
         query = query or {}
         with closing(self.connect()) as db:
-            db.execute('BEGIN IMMEDIATE' if method != 'GET' else 'BEGIN')
+            self.begin(db, method != 'GET')
             try:
                 if method == 'POST' and path == '/v1/sessions':
                     nickname = text(data, 'nickname', 20)
@@ -137,7 +142,7 @@ class Store:
         result['members'] = [dict(r) for r in db.execute('SELECT u.id,u.nickname FROM users u JOIN members m ON u.id=m.user_id WHERE m.room_id=? ORDER BY u.id', (room['id'],))]
         result['messages'] = self.messages(db, room['id'], '', {'latest': 'true'})['items']
         for c in result['candidates']:
-            c['commentCount'] = db.execute('SELECT count(*) FROM messages WHERE room_id=? AND candidate_id=?', (room['id'], c['id'])).fetchone()[0]
+            c['commentCount'] = db.execute('SELECT count(*) AS n FROM messages WHERE room_id=? AND candidate_id=?', (room['id'], c['id'])).fetchone()['n']
         return result
 
     def messages(self, db, rid, cid, query):
@@ -146,7 +151,7 @@ class Store:
         except (ValueError, TypeError):
             raise ApiError(400, 'INVALID_INPUT', 'Invalid message cursor')
         latest = query.get('latest') == 'true'
-        rows = [dict(r) for r in db.execute('SELECT seq,user_id AS authorId,nickname AS author,body AS text,created AS createdAt FROM messages WHERE room_id=? AND candidate_id=? AND seq>? ORDER BY seq '+('DESC' if latest else 'ASC')+' LIMIT 101', (rid, cid, after))]
+        rows = [dict(r) for r in db.execute('SELECT seq,user_id AS "authorId",nickname AS author,body AS text,created AS "createdAt" FROM messages WHERE room_id=? AND candidate_id=? AND seq>? ORDER BY seq '+('DESC' if latest else 'ASC')+' LIMIT 101', (rid, cid, after))]
         more = len(rows) > 100
         rows = rows[:100]
         if latest:
@@ -176,15 +181,15 @@ class Store:
         if path == '/v1/rooms':
             if method == 'GET':
                 items = []
-                for row in db.execute('SELECT r.doc FROM rooms r JOIN members m ON r.id=m.room_id WHERE m.user_id=? ORDER BY r.rowid DESC', (user['id'],)):
+                for row in db.execute('SELECT r.doc FROM rooms r JOIN members m ON r.id=m.room_id WHERE m.user_id=? ORDER BY '+self.room_order+' DESC', (user['id'],)):
                     room = json.loads(row['doc'])
                     summary = {k: room[k] for k in ('id', 'code', 'name', 'appointmentAtMillis', 'ownerId', 'status', 'version', 'updatedAt')}
-                    summary['memberCount'] = db.execute('SELECT count(*) FROM members WHERE room_id=?', (room['id'],)).fetchone()[0]
+                    summary['memberCount'] = db.execute('SELECT count(*) AS n FROM members WHERE room_id=?', (room['id'],)).fetchone()['n']
                     summary['candidateCount'], summary['courseCount'] = len(room['candidates']), len(room['course'])
                     items.append(summary)
                 return {'items': items}
             if method == 'POST':
-                require(db.execute('SELECT count(*) FROM members WHERE user_id=?', (user['id'],)).fetchone()[0] < 100, 'Room limit reached', 409, 'LIMIT_REACHED')
+                require(db.execute('SELECT count(*) AS n FROM members WHERE user_id=?', (user['id'],)).fetchone()['n'] < 100, 'Room limit reached', 409, 'LIMIT_REACHED')
                 name = text(data, 'name', 80)
                 appointment = integer(data.get('appointmentAtMillis'), 1, 4102444800000)
                 while True:
@@ -193,7 +198,7 @@ class Store:
                         break
                 room = dict(id=uid(), code=code, name=name, appointmentAtMillis=appointment, ownerId=user['id'],
                             status='후보 모으는 중', version=1, updatedAt=now(), candidates=[], course=[], revote={}, revoteWinners={}, round=0)
-                db.execute('INSERT INTO rooms VALUES (?,?,?)', (room['id'], code, json.dumps(room)))
+                db.execute('INSERT INTO rooms(id,code,doc) VALUES (?,?,?)', (room['id'], code, json.dumps(room)))
                 db.execute('INSERT INTO members VALUES (?,?)', (room['id'], user['id']))
                 return self.snapshot(db, room)
         if path == '/v1/rooms/join' and method == 'POST':
@@ -202,8 +207,8 @@ class Store:
             require(row is not None, 'Invite code not found', 404, 'NOT_FOUND')
             room = json.loads(row['doc'])
             if not db.execute('SELECT 1 FROM members WHERE room_id=? AND user_id=?', (room['id'], user['id'])).fetchone():
-                require(db.execute('SELECT count(*) FROM members WHERE room_id=?', (room['id'],)).fetchone()[0] < 50, 'Room is full', 409, 'LIMIT_REACHED')
-                require(db.execute('SELECT count(*) FROM members WHERE user_id=?', (user['id'],)).fetchone()[0] < 100, 'Room limit reached', 409, 'LIMIT_REACHED')
+                require(db.execute('SELECT count(*) AS n FROM members WHERE room_id=?', (room['id'],)).fetchone()['n'] < 50, 'Room is full', 409, 'LIMIT_REACHED')
+                require(db.execute('SELECT count(*) AS n FROM members WHERE user_id=?', (user['id'],)).fetchone()['n'] < 100, 'Room limit reached', 409, 'LIMIT_REACHED')
                 db.execute('INSERT INTO members VALUES (?,?)', (room['id'], user['id']))
                 self.save(db, room)
             return self.snapshot(db, room)

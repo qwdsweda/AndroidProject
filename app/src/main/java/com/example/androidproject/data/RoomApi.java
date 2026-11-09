@@ -17,7 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Shared REST boundary. Existing RoomStore stays a demo until each screen adopts this client.
+/** Shared REST boundary. The team build uses this boundary for shared rooms.
  * No NAVER secret or private archive note is sent. Call close() when the owning component ends.
  */
 public final class RoomApi implements AutoCloseable {
@@ -49,14 +49,18 @@ public final class RoomApi implements AutoCloseable {
     public void connect(String nickname, Callback callback) {
         submit(() -> connectBlocking(nickname), callback);
     }
-    synchronized JSONObject connectBlocking(String nickname) throws Exception {
-        if (base.equals(prefs.getString("base", "")) && !prefs.getString("token", "").isEmpty())
-            return requestBlocking("GET", "/v1/me", null, null);
-        JSONObject session=exchange("POST", "/v1/sessions", new JSONObject().put("nickname",nickname), "", null);
-        if (!prefs.edit().putString("base",base).putString("token",session.getString("token"))
-                .putString("uid",session.getString("id")).commit())
-            throw new IOException("사용자 연결을 기기에 저장하지 못했어요.");
-        return session;
+    private static final Object SESSION_LOCK = new Object();
+    JSONObject connectBlocking(String nickname) throws Exception {
+        synchronized (SESSION_LOCK) {
+            if (base.equals(prefs.getString("base", "")) && !prefs.getString("token", "").isEmpty())
+                return requestBlocking("GET", "/v1/me", null, null);
+            JSONObject session=exchange("POST", "/v1/sessions", new JSONObject().put("nickname",nickname), "", null);
+            if (!prefs.edit().putString("base",base).putString("token",session.getString("token"))
+                    .putString("uid",session.getString("id")).commit())
+                throw new IOException("사용자 연결을 기기에 저장하지 못했어요.");
+            session.remove("token");
+            return session;
+        }
     }
     public String userId() { return prefs.getString("uid", ""); }
     public static String newRequestId() { return UUID.randomUUID().toString(); }
@@ -90,8 +94,10 @@ public final class RoomApi implements AutoCloseable {
         if(!path.startsWith("/v1/") || path.contains("..") || path.contains("#")) throw new IOException("잘못된 API 경로예요.");
         HttpURLConnection conn=(HttpURLConnection)new URL(base+path).openConnection();
         conn.setRequestMethod(method);conn.setInstanceFollowRedirects(false);
-        conn.setConnectTimeout(5000);conn.setReadTimeout(15000);
+        conn.setConnectTimeout(5000);conn.setReadTimeout(BuildConfig.TEAM_MODE ? 60000 : 15000);
         conn.setRequestProperty("Accept","application/json");
+        if (BuildConfig.TEAM_MODE && base.equals(BuildConfig.PLACE_SEARCH_BASE_URL) && !BuildConfig.MOA_TEAM_KEY.isEmpty())
+            conn.setRequestProperty("X-Moa-Team-Key", BuildConfig.MOA_TEAM_KEY);
         if(!token.isEmpty()) conn.setRequestProperty("Authorization","Bearer "+token);
         if(requestId!=null) conn.setRequestProperty("Idempotency-Key",requestId);
         try {

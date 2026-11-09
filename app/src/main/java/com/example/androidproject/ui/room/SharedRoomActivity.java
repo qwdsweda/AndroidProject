@@ -1,0 +1,219 @@
+package com.example.androidproject.ui.room;
+
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.widget.EditText;
+import android.widget.TextView;
+import androidx.activity.EdgeToEdge;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import com.example.androidproject.BuildConfig;
+import com.example.androidproject.R;
+import com.example.androidproject.common.Ui;
+import com.example.androidproject.data.*;
+import com.example.androidproject.ui.map.MapPin;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import static com.example.androidproject.data.TeamCalls.body;
+
+/** Shared-room UI: only confirmed server snapshots change the displayed room state. */
+public final class SharedRoomActivity extends AppCompatActivity {
+    private final Handler clock=new Handler(Looper.getMainLooper());
+    private final TeamCalls edits=new TeamCalls();
+    private final int[] tabs={R.id.tab_candidates,R.id.tab_map,R.id.tab_course,R.id.tab_messages};
+    private final int[] panes={R.id.pane_candidates,R.id.pane_map,R.id.pane_course,R.id.pane_messages};
+    private int tab=3;
+    private JSONObject room;
+    private RoomApi api;
+    private String path, selected="";
+    private boolean active, reading, offline;
+    private EditText input;
+    private RecyclerView messages;
+    private RouteMapView map, courseMap;
+    private final Rows chat=new Rows(3), candidates=new Rows(0), course=new Rows(2);
+    private final SimpleDateFormat time=new SimpleDateFormat("HH:mm",Locale.KOREA);
+
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);
+        String id=getIntent().getStringExtra("room_id");
+        if(!BuildConfig.TEAM_MODE || id==null || !id.matches("[a-f0-9-]{36}")){finish();return;}
+        path="/v1/rooms/"+id;api=new RoomApi(this);
+        EdgeToEdge.enable(this);setContentView(R.layout.activity_room);
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.room_root),(v,insets)->{
+            androidx.core.graphics.Insets p=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.ime());
+            v.setPadding(p.left,p.top,p.right,p.bottom);
+            boolean ime=insets.isVisible(WindowInsetsCompat.Type.ime());
+            visible(R.id.room_summary,!ime);visible(R.id.room_invite_text,!ime);
+            return insets;
+        });
+        messages=rows(R.id.room_messages,chat);rows(R.id.room_candidates,candidates);rows(R.id.course_list,course);
+        map=findViewById(R.id.room_map);courseMap=findViewById(R.id.course_map);
+        map.setOnPinClick(pin->{selected=pin.id;render();});
+        input=findViewById(R.id.room_message_input);
+        findViewById(R.id.room_message_send).setOnClickListener(v->sendMessage());
+        input.setOnEditorActionListener((v,action,e)->{if(action!=EditorInfo.IME_ACTION_SEND)return false;sendMessage();return true;});
+        findViewById(R.id.room_back).setOnClickListener(v->finish());
+        findViewById(R.id.room_code).setOnClickListener(v->{if(room==null)return;
+            ClipboardManager clipboard=(ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+            clipboard.setPrimaryClip(ClipData.newPlainText("초대 코드",room.optString("code")));notice("초대 코드를 복사했어요.");});
+        findViewById(R.id.room_member_button).setOnClickListener(v->{if(room!=null)
+            new MaterialAlertDialogBuilder(this).setTitle("참여자").setItems(names().toArray(new String[0]),null).setPositiveButton("닫기",null).show();});
+        for(int i=0;i<tabs.length;i++){final int target=i;findViewById(tabs[i]).setOnClickListener(v->{tab=target;render();});}
+        findViewById(R.id.action_secondary).setOnClickListener(v->{if(room!=null)addPlace();});
+        findViewById(R.id.action_primary).setOnClickListener(v->{if(room==null)return;
+            write("POST",tab==2?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();});});
+        findViewById(R.id.map_card).setOnClickListener(v->{JSONObject c=findCandidate(selected);if(c!=null)options(c);});
+        findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
+        if(saved!=null) tab=saved.getInt("tab",3);
+        render();
+    }
+    @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);}
+    @Override protected void onResume(){super.onResume();active=true;if(api!=null)fetch();}
+    @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);super.onPause();}
+    @Override protected void onDestroy(){if(api!=null)api.close();super.onDestroy();}
+    private void schedule(){clock.removeCallbacksAndMessages(null);if(active)clock.postDelayed(this::fetch,offline?8000:3500);}
+    private void fetch(){
+        if(!active || reading)return;
+        if(edits.writing()){schedule();return;}
+        reading=true;
+        api.request("GET",path,null,null,TeamCalls.callback(data->{
+            reading=false;boolean changed=offline || room==null || data.optInt("version")>room.optInt("version");
+            offline=false;if(changed)apply(data);schedule();
+        },e->{reading=false;offline=true;render();schedule();}));
+    }
+    private void apply(JSONObject data){
+        if(room!=null && data.optInt("version")<room.optInt("version"))return;
+        room=data;render();
+    }
+    private void write(String method,String suffix,JSONObject data,Runnable success){
+        if(edits.writing() || room==null)return;
+        edits.write(api,method,path+suffix,data,r->{offline=false;apply(r); if(success!=null)success.run();schedule();},
+            e->{notice(TeamCalls.message(e));fetch();});
+    }
+    private void sendMessage(){
+        String draft=input.getText().toString();if(RoomStore.trimWhitespace(draft).isEmpty())return;
+        write("POST","/messages",body("text",draft),()->{
+            if(input.getText().toString().equals(draft))input.setText("");
+            if(chat.getItemCount()>0)messages.scrollToPosition(chat.getItemCount()-1);
+        });
+    }
+    private RecyclerView rows(int id,Rows adapter){
+        RecyclerView list=findViewById(id);list.setLayoutManager(new LinearLayoutManager(this));list.setAdapter(adapter);return list;
+    }
+    private void label(int id,String s){((TextView)findViewById(id)).setText(s);}
+    private void visible(int id,boolean show){findViewById(id).setVisibility(show?View.VISIBLE:View.GONE);}
+    private void notice(String msg){Snackbar.make(findViewById(R.id.room_root),msg,Snackbar.LENGTH_LONG).show();}
+    private JSONArray array(String key){return room!=null && room.optJSONArray(key)!=null?room.optJSONArray(key):new JSONArray();}
+    private List<String> names(){
+        List<String> names=new ArrayList<>();JSONArray a=array("members");
+        for(int i=0;i<a.length();i++){JSONObject m=a.optJSONObject(i);String uid=m.optString("id");
+            names.add(m.optString("nickname")+(uid.equals(api.userId())?" (나)":"")+(uid.equals(room.optString("ownerId"))?" · 방장":""));}
+        return names;
+    }
+    private JSONObject findCandidate(String id){
+        JSONArray a=array("candidates");
+        for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);if(id.equals(c.optString("id")))return c;}
+        return null;
+    }
+    private boolean owner(){return room!=null && api.userId().equals(room.optString("ownerId"));}
+    private JSONArray votes(JSONObject c){
+        JSONArray tie=room.optJSONObject("revote").optJSONArray(c.optString("category"));
+        return c.optJSONArray(contains(tie,c.optString("id"))?"revoters":"voters");
+    }
+    private static boolean contains(JSONArray a,String id){if(a!=null)for(int i=0;i<a.length();i++)if(id.equals(a.optString(i)))return true;return false;}
+    private void render(){
+        for(int i=0;i<tabs.length;i++){visible(panes[i],tab==i);findViewById(tabs[i]).setBackgroundResource(tab==i?R.drawable.bg_tab_on:0);}
+        visible(R.id.room_composer,tab==3);visible(R.id.room_actions,tab!=3 && room!=null);
+        visible(R.id.room_filter,false);
+        label(R.id.room_invite_text,offline?"연결이 끊겼어요 · 눌러서 다시 연결":room==null?"방을 불러오는 중…":"초대 코드 "+room.optString("code"));
+        findViewById(R.id.room_message_send).setEnabled(room!=null && !offline);
+        if(room==null){label(R.id.room_title,"공유 약속방");return;}
+        label(R.id.room_title,room.optString("name")); label(R.id.room_compact_title,room.optString("name"));
+        label(R.id.room_sub,RoomStore.formatAppointment(room.optLong("appointmentAtMillis"))+" · "+room.optString("status"));
+        List<String> members=names();label(R.id.room_member_count,members.size()+"명 참여");Ui.fillStack(findViewById(R.id.room_members),members,28,4);
+        visible(R.id.room_messages_empty,array("messages").length()==0);visible(R.id.room_empty,array("candidates").length()==0);
+        label(R.id.action_secondary,"보관함 장소 추가");label(R.id.action_primary,tab==2?"코스 확정":"투표 마감");
+        findViewById(R.id.action_primary).setEnabled(owner() && !offline);
+        boolean tie=room.optJSONObject("revote").length()>0;
+        visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
+        label(R.id.course_hint,array("course").length()==0?"투표 마감 후 업종별 코스가 표시돼요.":room.optString("status"));
+        List<MapPin> pins=new ArrayList<>(),route=new ArrayList<>();
+        JSONArray a=array("candidates");
+        for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);
+            pins.add(new MapPin(c.optString("id"),c.optDouble("latitude",Double.NaN),c.optDouble("longitude",Double.NaN),
+                    0.12f+(i%4)*0.22f,0.2f+(i/4%4)*0.18f,votes(c).length()>0,c));}
+        if(findCandidate(selected)==null)selected=pins.isEmpty()?"":pins.get(0).id;
+        map.showPins(pins,false,selected);
+        for(int i=0;i<array("course").length();i++)for(MapPin p:pins)
+            if(p.id.equals(array("course").optJSONObject(i).optString("candidateId")))route.add(p);
+        courseMap.showPins(route,true,null);
+        JSONObject pin=findCandidate(selected);visible(R.id.map_card,pin!=null);
+        if(pin!=null){label(R.id.map_card_name,pin.optString("name"));label(R.id.map_card_meta,pin.optString("address"));label(R.id.map_card_rank,votes(pin).length()+"표");}
+        chat.notifyDataSetChanged();candidates.notifyDataSetChanged();course.notifyDataSetChanged();
+    }
+    private void addPlace(){
+        try {
+            List<Place> places=new PlaceRepository(this).getMyPlaces();
+            if(places.isEmpty()){notice("먼저 지도에서 장소를 찾아 내 보관함에 저장해 주세요.");return;}
+            String[] items=new String[places.size()];for(int i=0;i<items.length;i++)items[i]=places.get(i).displayName()+" · "+places.get(i).address;
+            new MaterialAlertDialogBuilder(this).setTitle("보관함에서 후보 추가").setItems(items,(d,i)->{
+                try{ write("POST","/candidates",RoomApi.candidateBody(places.get(i)),()->{tab=0;render();}); }
+                catch(Exception e){notice("이 장소의 정보를 읽지 못했어요.");}
+            }).setNegativeButton("취소",null).show();
+        } catch(Exception e){notice("보관함을 불러오지 못했어요.");}
+    }
+    private void options(JSONObject c){
+        String prefix="/candidates/"+c.optString("id");
+        boolean selectedVote=contains(votes(c),api.userId());
+        int round=room.optInt("round");
+        new MaterialAlertDialogBuilder(this).setTitle(c.optString("name")).setMessage(c.optString("address")+"\n"+c.optString("category")+" · "+votes(c).length()+"표")
+            .setPositiveButton(selectedVote?"투표 취소":"투표",(d,w)->write("PUT",prefix+"/vote",body("selected",!selectedVote,"round",round),null))
+            .setNeutralButton("후보 의견",(d,w)->comments(c,prefix)).setNegativeButton("닫기",null).show();
+    }
+    private void comments(JSONObject c,String prefix){
+        api.request("GET",path+prefix+"/comments?latest=true",null,null,TeamCalls.callback(r->{
+            if(!active)return;
+            StringBuilder history=new StringBuilder();JSONArray a=r.optJSONArray("items");
+            for(int i=0;i<a.length();i++){JSONObject m=a.optJSONObject(i);history.append(m.optString("author")).append(": ").append(m.optString("text")).append('\n');}
+            EditText field=new EditText(this);field.setHint("후보에 대한 의견");
+            new MaterialAlertDialogBuilder(this).setTitle(c.optString("name")).setMessage(history.length()==0?"첫 의견을 남겨 보세요.":history)
+                    .setView(field).setPositiveButton("보내기",(d,w)->{String value=field.getText().toString();if(!RoomStore.trimWhitespace(value).isEmpty())
+                        write("POST",prefix+"/comments",body("text",value),()->notice("의견을 저장했어요."));}).setNegativeButton("닫기",null).show();
+        },e->notice(TeamCalls.message(e))));
+    }
+    private final class Rows extends RecyclerView.Adapter<Rows.Holder>{
+        final int type;Rows(int type){this.type=type;}
+        JSONArray items(){return array(type==3?"messages":type==2?"course":"candidates");}
+        public int getItemCount(){return items().length();}
+        public int getItemViewType(int pos){return type==3 && api.userId().equals(items().optJSONObject(pos).optString("authorId"))?1:0;}
+        @NonNull public Holder onCreateViewHolder(@NonNull ViewGroup group,int mine){
+            int layout=type==3?(mine==1?R.layout.item_bubble_mine:R.layout.item_bubble_other):android.R.layout.simple_list_item_2;
+            return new Holder(LayoutInflater.from(SharedRoomActivity.this).inflate(layout,group,false));
+        }
+        public void onBindViewHolder(@NonNull Holder h,int pos){
+            JSONObject obj=items().optJSONObject(pos);
+            if(type==3){CommentViews.bind(h.itemView,new RoomStore.Comment(obj.optString("author"),obj.optString("text"),time.format(new Date(obj.optLong("createdAt"))),getItemViewType(pos)==1));return;}
+            JSONObject c=type==2?findCandidate(obj.optString("candidateId")):obj;if(c==null)return;
+            ((TextView)h.itemView.findViewById(android.R.id.text1)).setText((type==2?(pos+1)+". ":"")+c.optString("name"));
+            ((TextView)h.itemView.findViewById(android.R.id.text2)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표");
+            h.itemView.setOnClickListener(v->options(c));
+        }
+        final class Holder extends RecyclerView.ViewHolder{Holder(View view){super(view);}}
+    }
+}

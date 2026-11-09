@@ -1,0 +1,7 @@
+**
+!Dockerfile
+!requirements-cloud.txt
+!cloud.py
+!store.py
+!postgres_store.py
+!place_search.py

@@ -1,5 +1,10 @@
 # 모아밥 개발 현황
 
+**팀 테스트:** [PostgreSQL + RunPod Serverless 설정과 두 기기 검증](RUNPOD_TEAM.md). 디버그 앱에 TEAM_API_URL과 MOA_TEAM_KEY를 설정하면 홈의 방 생성·참여·목록이 실제 서버를 사용한다. 워커를 꺼도 방 기록은 외부 PostgreSQL에 남는다. 개인 보관함은 기기에 유지한다.
+
+## 이전 단계 (로컬 시연)
+
+
 2026-11-05: `main`의 네이버 지도 구현과 `fix/room-phase1` 프론트 보완을 병합했다.
 
 - [1차 프론트 검수와 병합 내용](FRONTEND_AUDIT.md)

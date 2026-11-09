@@ -43,6 +43,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     private RecyclerView list;
     private final RoomAdapter adapter = new RoomAdapter();
     private boolean previewEmptyRooms;
+    private TeamLobby team;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,9 +60,10 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         list = findViewById(R.id.main_rooms);
         list.setLayoutManager(new LinearLayoutManager(this));
         list.setAdapter(adapter);
+        if (com.example.androidproject.BuildConfig.TEAM_MODE) team = new TeamLobby(this, list);
         previewEmptyRooms = savedInstanceState != null && savedInstanceState.getBoolean("preview_empty_rooms");
         // Debug 전용 표시 스위치: 저장소의 방·의견은 삭제하지 않는다. 릴리스에서는 등록하지 않음.
-        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        if (team == null && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
                 previewEmptyRooms = !previewEmptyRooms;
                 refreshRooms();
@@ -93,6 +95,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     }
 
     private void refreshRooms() {
+        if (team != null) { team.refresh(); return; }
         List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : RoomStore.get().rooms();
         adapter.submit(rooms);
         findViewById(R.id.main_rooms_empty).setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);
@@ -121,11 +124,15 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     }
 
     private void createRoom() {
-        RoomCreationDialog.show(this, this::openRoom);
+        RoomCreationDialog.show(this, (name, time) -> {
+            if (team != null) team.create(name, time);
+            else openRoom(RoomStore.get().create(name, time));
+        });
     }
 
     private void joinRoom() {
         EditText code = dialogInput("초대 코드 5자리 (예: SS24K)", "");
+        code.setId(R.id.join_room_code);
         code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(),
                 new android.text.InputFilter.LengthFilter(RoomStore.INVITE_CODE_LENGTH)});
         code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
@@ -141,6 +148,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
             String c = code.getText().toString().trim();
             if (c.isEmpty()) { code.setError("코드를 입력해 주세요"); return; }
             if (!RoomStore.isValidCode(c)) { code.setError("영문과 숫자를 섞은 5자리 코드예요"); return; }
+            if (team != null) { dialog.dismiss(); team.join(c); return; }
             RoomStore.Room room = RoomStore.get().join(c);
             if (room == null) { code.setError("맞는 약속을 찾지 못했어요. 코드를 다시 확인해 주세요"); return; }
             dialog.dismiss();
@@ -158,8 +166,11 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     @Override public void onNicknameChanged(String nickname) {
         showNickname(nickname);
+        if (team != null) team.refresh();
         Snackbar.make(findViewById(R.id.main_content), R.string.nickname_saved, Snackbar.LENGTH_SHORT).show();
     }
+
+    @Override protected void onDestroy() { if (team != null) team.close(); super.onDestroy(); }
 
     private class RoomAdapter extends RecyclerView.Adapter<RoomAdapter.Holder> {
         private final List<RoomStore.Room> items = new ArrayList<>();

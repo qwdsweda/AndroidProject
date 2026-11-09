@@ -5,4 +5,5 @@
  <item name="source_text" type="id"/><item name="source_status" type="id"/><item name="source_image" type="id"/><item name="source_submit" type="id"/><item name="source_open" type="id"/><item name="source_confirm" type="id"/><item name="detail_edit" type="id"/><item name="detail_delete" type="id"/>
  <item name="visit_modes" type="id"/><item name="visit_save" type="id"/><item name="archive_query" type="id"/><item name="archive_category" type="id"/><item name="archive_region" type="id"/><item name="archive_import" type="id"/><item name="archive_pending" type="id"/>
  <item name="detail_naver_map" type="id"/>
+<item type="id" name="join_room_code"/>
 </resources>

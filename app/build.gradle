@@ -6,6 +6,7 @@ def localConfigFile = rootProject.file('local.properties')
 if (localConfigFile.exists()) localConfigFile.withInputStream { localConfig.load(it) }
 def mapKey = localConfig.getProperty('NAVER_MAP_KEY_ID', '')
 def proxyUrl = localConfig.getProperty('PLACE_SEARCH_BASE_URL', '')
+def teamUrl = localConfig.getProperty('TEAM_API_URL', '').trim().replaceAll('/+$', '')
 def javaString = { value -> groovy.json.JsonOutput.toJson(value) }
 
 
@@ -18,6 +19,8 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = '0.1'
+        buildConfigField 'boolean', 'TEAM_MODE', 'false'
+        buildConfigField 'String', 'MOA_TEAM_KEY', javaString('')
         manifestPlaceholders = [naverMapKeyId: mapKey]
         buildConfigField 'String', 'NAVER_MAP_KEY_ID', javaString(mapKey)
         buildConfigField 'String', 'PLACE_SEARCH_BASE_URL', javaString(proxyUrl)
@@ -30,7 +33,9 @@ android {
     }
     buildTypes {
         debug {
-            buildConfigField 'String', 'PLACE_SEARCH_BASE_URL', javaString(proxyUrl ?: 'http://10.0.2.2:8765')
+            buildConfigField 'boolean', 'TEAM_MODE', teamUrl ? 'true' : 'false'
+            buildConfigField 'String', 'MOA_TEAM_KEY', javaString(localConfig.getProperty('MOA_TEAM_KEY', ''))
+            buildConfigField 'String', 'PLACE_SEARCH_BASE_URL', javaString(teamUrl ?: proxyUrl ?: 'http://10.0.2.2:8765')
             if (project.hasProperty('verificationInstall')) applicationIdSuffix '.frontnextverify'
         }
     }

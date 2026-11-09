@@ -10,3 +10,12 @@ server/__pycache__/
 server/data/
 *.sqlite3
 *.sqlite3-*
+
+# Provider credentials and local CLI metadata
+.env
+.env.*
+!.env.example
+supabase/.temp/
+supabase/.branches/
+*.pgpass
+.DS_Store
