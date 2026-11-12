@@ -1,6 +1,7 @@
 .gradle/
 **/build/
 local.properties
+moa-team-settings.txt
 .idea/
 *.iml
 server/.env

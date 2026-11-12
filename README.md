@@ -1,6 +1,13 @@
 # 모아밥 개발 현황
 
-**팀 테스트:** [PostgreSQL + RunPod Serverless 설정과 두 기기 검증](RUNPOD_TEAM.md). 디버그 앱에 TEAM_API_URL과 MOA_TEAM_KEY를 설정하면 홈의 방 생성·참여·목록이 실제 서버를 사용한다. 워커를 꺼도 방 기록은 외부 PostgreSQL에 남는다. 개인 보관함은 기기에 유지한다.
+## 팀원이 앱 실행하기
+
+1. GitHub의 `main` 브랜치를 받아 Android Studio에서 프로젝트를 연다. 이미 받아 둔 경우 `main`에서 최신 변경을 Pull한다.
+2. 팀에서 비공개로 받은 `moa-team-settings.txt`의 세 줄을 프로젝트 루트의 `local.properties`에 추가한다. 같은 이름의 항목이 있으면 값을 바꾸고, `sdk.dir`은 각자 컴퓨터의 경로를 유지한다.
+3. Gradle Sync 후 `app`을 **debug**로 실행한다. 에뮬레이터와 실제 안드로이드 기기 모두 인터넷을 통해 같은 서버에 접속한다.
+4. 한 사람이 **약속 만들기**로 방을 만들고 5자리 초대 코드를 공유한다. 다른 사람은 **코드로 참여**에 입력한다. 방에 두 사람의 닉네임과 의견이 표시되면 연결된 상태다.
+
+서버 담당자는 테스트 시간에 RunPod `moa-team-api`의 **Max workers**를 1 이상으로 둔다. **Active workers**가 0이면 첫 요청 때 워커가 시작되므로 첫 접속에는 시간이 걸릴 수 있다. 방과 의견은 Supabase PostgreSQL에 저장되고 개인 보관함은 각 기기에 저장된다. [서버 설정과 연결 확인](RUNPOD_TEAM.md)
 
 ## 이전 단계 (로컬 시연)
 

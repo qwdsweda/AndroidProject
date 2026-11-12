@@ -6,5 +6,5 @@ PLACE_SEARCH_BASE_URL=http://10.0.2.2:8765
 # USB device: adb reverse tcp:8765 tcp:8765, then use http://127.0.0.1:8765
 
 # Shared team room UI (debug build); see RUNPOD_TEAM.md.
-# TEAM_API_URL=https://<project-ref>.supabase.co/functions/v1/moa-api
+# TEAM_API_URL=https://xahkhxtvsgfuupykjupq.supabase.co/functions/v1/moa-api
 # MOA_TEAM_KEY=<team-test-key-only>

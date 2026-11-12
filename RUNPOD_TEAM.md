@@ -14,7 +14,7 @@
 
 ## 2. 워커 이미지 준비
 
-저장소의 `codex/runpod-postgres` 브랜치를 사용한다. [Dockerfile](server/Dockerfile)은 서버 코드만 복사하며 로컬 .env·DB·앱·Git 파일은 이미지에 들어가지 않는다.
+저장소의 `main` 브랜치를 사용한다. [Dockerfile](server/Dockerfile)은 서버 코드만 복사하며 로컬 .env·DB·앱·Git 파일은 이미지에 들어가지 않는다.
 
 - GitHub Packages를 사용하는 경우 코드가 있는 커밋에 `moa-worker-`로 시작하는 **새 태그**를 붙여 push하면 [이미지 빌드 워크플로](.github/workflows/runpod-image.yml)가 실행된다. 예: 해당 브랜치에서 `git tag moa-worker-test-1` 후 `git push origin moa-worker-test-1`. 저장소에서 Actions와 패키지 쓰기 권한이 필요하다. 동일한 태그를 재사용하지 않는다. 워크플로 파일이 기본 브랜치에도 있으면 Actions → Run workflow에서 대상 브랜치를 지정해 실행할 수도 있다.
 - Actions 실행 요약에 표시된 `ghcr.io/<owner>/<repo>-api:<커밋 전체 해시>`가 배포 이미지다. 패키지가 비공개라면 RunPod에 **읽기 전용** 레지스트리 자격 증명을 구성한다. 저장소나 패키지를 공개로 바꿀 필요는 없다.
@@ -61,11 +61,12 @@ RunPod 환경변수:
 
 ## 5. 두 휴대폰에서 확인
 
-두 사람 모두 같은 GitHub 브랜치를 받아 **각자의** local.properties에 아래 두 값을 추가하고 Gradle Sync 후 **debug**로 다시 빌드한다. sdk.dir 및 지도용 NAVER_MAP_KEY_ID는 기존대로 둔다. 주소에는 /health 또는 /v1/rooms를 붙이지 않는다. 네이버 검색 키·DB 비밀번호·RunPod 키는 팀원 앱에 필요 없다.
+두 사람 모두 GitHub의 `main`을 받고, 팀에서 전달받은 세 항목을 각자의 `local.properties`에 반영한다. `sdk.dir`은 각자 컴퓨터의 값을 사용한다. Gradle Sync 후 **debug**로 빌드한다. 네이버 검색 키·DB 비밀번호·RunPod 키는 서버 담당자가 관리한다.
 
 ```properties
-TEAM_API_URL=https://<project-ref>.supabase.co/functions/v1/moa-api
-MOA_TEAM_KEY=<팀 테스트 키>
+NAVER_MAP_KEY_ID=<팀에서 받은 지도 키 ID>
+TEAM_API_URL=https://xahkhxtvsgfuupykjupq.supabase.co/functions/v1/moa-api
+MOA_TEAM_KEY=<팀에서 받은 테스트 키>
 ```
 
 - **A:** 닉네임 입력 → 홈에서 약속 만들기 → 이름·날짜·시간 선택 → 방의 5자리 코드를 복사한다.
