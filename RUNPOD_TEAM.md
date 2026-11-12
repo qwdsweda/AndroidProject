@@ -59,6 +59,14 @@ RunPod 환경변수:
 
 팀 주소는 `https://<project-ref>.supabase.co/functions/v1/moa-api`다. 브라우저에서 키 없이 이 주소의 `/health`를 열면 **403 TEAM_ONLY가 정상**이다. REST 클라이언트에서 `X-Moa-Team-Key` 헤더에 팀 키를 넣고 /health를 요청하면 200과 status=ok가 나와야 한다. 이때 DB·이미지·엔드포인트·키 설정이 잘못됐으면 503 등이 표시된다. 응답을 확인하고 나서 팀원에게 주소를 공유한다.
 
+Windows PowerShell에서는 팀 키를 현재 세션의 `MOA_TEAM_KEY` 환경변수에 준비하고, 팀에서 받은 주소를 넣어 다음 명령을 실행한다. 정상 응답의 `status`는 `ok`다.
+
+```powershell
+$teamApiUrl = 'https://<project-ref>.supabase.co/functions/v1/moa-api'
+$healthUrl = $teamApiUrl.TrimEnd('/') + '/health'
+Invoke-RestMethod -Uri $healthUrl -TimeoutSec 60 -Headers @{ 'X-Moa-Team-Key' = $env:MOA_TEAM_KEY }
+```
+
 ## 5. 두 휴대폰에서 확인
 
 두 사람 모두 GitHub의 `main`을 받고, 팀에서 전달받은 세 항목을 각자의 `local.properties`에 반영한다. `sdk.dir`은 각자 컴퓨터의 값을 사용한다. Gradle Sync 후 **debug**로 빌드한다. 네이버 검색 키·DB 비밀번호·RunPod 키는 서버 담당자가 관리한다.
