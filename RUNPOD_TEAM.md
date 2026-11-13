@@ -73,7 +73,7 @@ Invoke-RestMethod -Uri $healthUrl -TimeoutSec 60 -Headers @{ 'X-Moa-Team-Key' = 
 
 ```properties
 NAVER_MAP_KEY_ID=<팀에서 받은 지도 키 ID>
-TEAM_API_URL=https://xahkhxtvsgfuupykjupq.supabase.co/functions/v1/moa-api
+TEAM_API_URL=https://<project-ref>.supabase.co/functions/v1/moa-api
 MOA_TEAM_KEY=<팀에서 받은 테스트 키>
 ```
 
