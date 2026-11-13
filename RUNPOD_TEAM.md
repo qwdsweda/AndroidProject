@@ -77,6 +77,8 @@ TEAM_API_URL=https://<project-ref>.supabase.co/functions/v1/moa-api
 MOA_TEAM_KEY=<팀에서 받은 테스트 키>
 ```
 
+프로젝트 루트에서 `git check-ignore -- local.properties moa-team-settings.txt`를 실행하면 두 설정 경로에 Git 제외 규칙이 적용되는지 확인할 수 있다.
+
 - **A:** 닉네임 입력 → 홈에서 약속 만들기 → 이름·날짜·시간 선택 → 방의 5자리 코드를 복사한다.
 - **B:** 다른 휴대폰에서 코드로 참여 → A의 코드 입력. 두 화면에서 참여자 2명이 보이는지 확인한다.
 - **A/B:** 각각 의견을 보내서 맞은편에 표시되는지 확인한다. 화면이 열려 있을 때 약 3.5초 간격으로 갱신하며, 실패하면 8초 후 재시도한다. 서버 실패를 더미 성공으로 대체하지 않는다.
