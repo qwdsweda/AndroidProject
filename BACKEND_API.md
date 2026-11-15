@@ -119,4 +119,6 @@ sh gradlew :app:connectedDebugAndroidTest -PverificationInstall \
   -Pandroid.testInstrumentationRunnerArguments.roomApiBaseUrl=http://10.0.2.2:8766
 ```
 
+USB 기기로 이 테스트를 실행할 때는 `adb -s <기기번호> reverse tcp:8766 tcp:8766`을 설정하고, 위 명령의 `roomApiBaseUrl` 값에 `http://127.0.0.1:8766`을 사용한다. 일반 로컬 개발 서버 포트는 8765이고, 이 테스트 서버는 8766을 사용한다.
+
 두 독립 Android 클라이언트의 가입→방 생성→코드 참여→후보→투표→의견→재연결 흐름을 검사한다. 물리 기기 두 대나 실제 앱 화면 전체를 연결한 검증과는 구분한다.
