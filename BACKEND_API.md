@@ -15,7 +15,7 @@ python3 server/api.py
 기존 `server/.env`의 검색 키와 `PLACE_SEARCH_PORT`를 그대로 사용한다. `server/place_search.py`가 같은 포트에서 실행 중이면 먼저 종료한다. 기본 주소는 `http://127.0.0.1:8765`, DB는 `server/data/moa.sqlite3`이다. `MOA_DB_PATH`로 DB 위치를 바꿀 수 있다. 프로세스를 종료하고 다시 실행해도 방·참여자·투표·의견·코스가 유지된다. DB와 세션·요청 기록은 Git에서 제외한다. DB 스키마 버전은 `PRAGMA user_version=1`이다.
 
 - 에뮬레이터: `local.properties`의 `PLACE_SEARCH_BASE_URL=http://10.0.2.2:8765`.
-- USB 기기: 각 기기에 `adb -s <기기번호> reverse tcp:8765 tcp:8765`, 앱 URL은 `http://127.0.0.1:8765`로 설정 후 빌드.
+- USB 기기: 각 기기에 `adb -s <기기번호> reverse tcp:8765 tcp:8765`, 앱 URL은 `http://127.0.0.1:8765`로 설정 후 빌드. 여러 기기가 연결돼 있으면 `adb devices -l`로 시리얼을 확인하고, 각 기기의 `adb -s <기기번호> reverse --list`에 `tcp:8765` 매핑이 있는지 확인한다.
 - 여러 기기는 **같은 DB를 사용하는 같은 서버**에 연결해야 한다. 각 팀원이 따로 서버를 실행하면 서로 다른 방 목록이다.
 - `api.py`는 `/health`, `/v1/places/search`도 제공한다. 기존 지도 화면과 검색 응답 형식은 유지한다.
 - 기본 포트에서 로컬 서버가 떠 있는지 확인하려면 `curl -fsS http://127.0.0.1:8765/health`를 실행한다. Windows PowerShell에서는 `curl.exe`를 사용한다. `status: ok`는 로컬 서버 응답을, `configured`는 검색 키 두 개의 입력 여부를 나타낸다. 검색 인증은 실제 검색 요청으로 확인한다.
