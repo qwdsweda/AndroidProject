@@ -108,6 +108,8 @@ python3 -m unittest discover -s server -v
 
 실제 HTTP 요청, DB 재시작, 동일 닉네임 분리, 비참여자 접근, 중복 요청·동시 전송, 동시 투표, 개인 메모 제외, 지점 구분, 의견 페이지, 권한 이전, 업종별 재투표, 코스 버전 충돌을 검증한다. 테스트 DB는 임시 폴더에 생성되며 실제 DB는 사용하지 않는다.
 
+PostgreSQL 테스트는 `MOA_TEST_POSTGRES_URL`을 설정하지 않으면 건너뛴다. 실행할 때는 `server/requirements-cloud.txt`의 의존성과 스키마를 준비하고, 이름이 `_test`로 끝나는 폐기 가능한 전용 DB의 주소를 지정한다.
+
 Android 통합 테스트는 임시 API를 포트 8766에서 실행한 뒤 아래처럼 실행한다. 서버가 없으면 일반 기기 테스트에서 이 테스트만 건너뛴다.
 
 ```sh
