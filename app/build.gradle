@@ -7,6 +7,9 @@ if (localConfigFile.exists()) localConfigFile.withInputStream { localConfig.load
 def mapKey = localConfig.getProperty('NAVER_MAP_KEY_ID', '')
 def proxyUrl = localConfig.getProperty('PLACE_SEARCH_BASE_URL', '')
 def teamUrl = localConfig.getProperty('TEAM_API_URL', '').trim().replaceAll('/+$', '')
+// A separate verification APK may use a disposable local API without editing private settings.
+def verificationApiUrl = project.hasProperty('verificationInstall') ? project.findProperty('verificationApiUrl') : null
+if (verificationApiUrl) teamUrl = verificationApiUrl.toString().trim().replaceAll('/+$', '')
 def javaString = { value -> groovy.json.JsonOutput.toJson(value) }
 
 
@@ -34,7 +37,7 @@ android {
     buildTypes {
         debug {
             buildConfigField 'boolean', 'TEAM_MODE', teamUrl ? 'true' : 'false'
-            buildConfigField 'String', 'MOA_TEAM_KEY', javaString(localConfig.getProperty('MOA_TEAM_KEY', ''))
+            buildConfigField 'String', 'MOA_TEAM_KEY', javaString(verificationApiUrl ? '' : localConfig.getProperty('MOA_TEAM_KEY', ''))
             buildConfigField 'String', 'PLACE_SEARCH_BASE_URL', javaString(teamUrl ?: proxyUrl ?: 'http://10.0.2.2:8765')
             if (project.hasProperty('verificationInstall')) applicationIdSuffix '.frontnextverify'
         }

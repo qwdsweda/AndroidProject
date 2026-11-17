@@ -72,6 +72,15 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
                 return true;
             });
         }
+        if (team != null && com.example.androidproject.BuildConfig.DEBUG) {
+            findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
+                RoomStore.Room preview = RoomStore.get().previewRoom();
+                startActivity(new Intent(this, RoomActivity.class)
+                        .putExtra(RoomActivity.EXTRA_ROOM, preview.id)
+                        .putExtra(RoomActivity.EXTRA_TAB, 0));
+                return true;
+            });
+        }
 
         findViewById(R.id.main_find_places).setOnClickListener(v -> startActivity(new Intent(this,
                 com.example.androidproject.ui.map.PlaceMapActivity.class)));

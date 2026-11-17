@@ -188,10 +188,17 @@ public class PlaceMapActivity extends AppCompatActivity {
         try {if(selected!=null)state.putString("selected",selected.toJson().toString());}catch(Exception ignored){}
         super.onSaveInstanceState(state);
     }
+    @Override protected void onResume() {
+        super.onResume();
+        if(authListener!=null) NaverMapSdk.getInstance(this).setOnAuthFailedListener(authListener);
+    }
+    @Override protected void onPause() {
+        if(authListener!=null) NaverMapSdk.getInstance(this).setOnAuthFailedListener(null);
+        super.onPause();
+    }
     @Override protected void onDestroy() {
         requestVersion++; if(pending!=null)pending.cancel(true);worker.shutdownNow();
         selectionMarker.setMap(null);
-        if(authListener!=null) NaverMapSdk.getInstance(this).setOnAuthFailedListener(null);
         super.onDestroy();
     }
 }
