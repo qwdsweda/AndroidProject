@@ -147,7 +147,7 @@
             android:paddingEnd="@dimen/space_5"
             android:paddingBottom="@dimen/space_4" />
 
-        <!-- 지도 보기 (시뮬레이션 지도: 위치는 지도 SDK 연결 전 예시) -->
+        <!-- Stored places on the Naver map; the selected card stays below attribution. -->
         <LinearLayout
             android:id="@+id/archive_map_pane"
             android:layout_width="match_parent"
@@ -158,12 +158,12 @@
             android:paddingEnd="@dimen/space_5"
             android:visibility="gone">
 
-            <com.example.androidproject.ui.room.RouteMapView
+            <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/archive_map"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:contentDescription="보관함 장소 지도 (예시)" />
+                android:contentDescription="보관함 장소 지도" />
 
             <TextView
                 android:id="@+id/archive_map_legend"
@@ -171,7 +171,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:text="파란 핀 가고 싶은 곳 · 회색 핀 다녀온 곳 · 위치는 예시예요"
+                android:accessibilityLiveRegion="polite"
+                android:text="파란 핀 가고 싶은 곳 · 회색 핀 다녀온 곳"
                 android:textColor="@color/gray_500" />
 
             <com.google.android.material.card.MaterialCardView

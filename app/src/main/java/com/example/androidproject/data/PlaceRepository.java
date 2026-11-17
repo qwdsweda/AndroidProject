@@ -29,18 +29,23 @@ public class PlaceRepository {
 
     private List<Place> readPlaces() {
         List<Place> result = new ArrayList<>();
+        boolean migrated = false;
         try {
             JSONArray array = new JSONArray(prefs.getString("places", "[]"));
             for (int i = 0; i < array.length(); i++) {
                 JSONObject p = array.getJSONObject(i);
-                result.add(new Place(p.getString("id"), p.getString("name"), p.optString("branch"),
+                Place original = new Place(p.getString("id"), p.getString("name"), p.optString("branch"),
                         p.optString("region"), p.optString("address"), p.optString("category", "기타"),
                         p.optBoolean("want"), p.optBoolean("visited"), p.optString("source"),
                         p.optString("note"), p.optLong("savedAt"), p.optString("sourceId"),
                         readCoordinate(p, "latitude", "lat"),
-                        readCoordinate(p, "longitude", "lng"), p.optString("providerCategory")));
+                        readCoordinate(p, "longitude", "lng"), p.optString("providerCategory"));
+                Place located = DummyData.fillSampleCoordinates(original);
+                migrated |= located != original;
+                result.add(located);
             }
         } catch (JSONException e) { throw new IllegalStateException("보관함을 읽지 못했어요. 저장된 자료는 유지돼요.", e); }
+        if (migrated) writePlaces(result);
         Collections.sort(result, (a,b) -> Long.compare(b.savedAt, a.savedAt));
         return result;
     }
@@ -52,6 +57,21 @@ public class PlaceRepository {
             places.add(place); writePlaces(places); emptyForTest = false;
         }
     }
+    /** Update only status flags on the latest stored record, preserving edits from other screens. */
+    public Place updateStatuses(String id, boolean wantToGo, boolean visited) {
+        synchronized (LOCK) {
+            List<Place> places = readPlaces();
+            for (int i = 0; i < places.size(); i++) if (places.get(i).id.equals(id)) {
+                Place updated = places.get(i).withStatuses(wantToGo, visited);
+                places.set(i, updated);
+                writePlaces(places);
+                emptyForTest = false;
+                return updated;
+            }
+            throw new IllegalStateException("보관함에 없는 장소예요.");
+        }
+    }
+
     /** Re-saving a search result preserves personal fields and existing source links. */
     public Place saveSearchResult(Place incoming) {
         synchronized (LOCK) {

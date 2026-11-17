@@ -42,7 +42,7 @@
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/gray_100" />
 
     <TextView android:id="@+id/menu_archive" style="@style/AppMenuItem" android:text="@string/menu_archive" />
-    <TextView android:id="@+id/menu_rooms" style="@style/AppMenuItem" android:text="@string/menu_rooms" />
+
     <TextView android:id="@+id/menu_edit_nickname" style="@style/AppMenuItem" android:text="@string/menu_edit_nickname" />
     <TextView android:id="@+id/menu_visit_setting" style="@style/AppMenuItem" android:text="@string/menu_visit_setting" />
 </LinearLayout>

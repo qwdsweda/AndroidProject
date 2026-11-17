@@ -50,6 +50,11 @@ python3 server/api.py
 
 ## 동작과 제한
 
+- **약속방 → 지도 / 일정**: 로컬 더미 약속과 팀 서버 약속 모두 실제 네이버 지도를 사용한다. 후보 마커 선택은 하단 후보 카드와 연결되며, 일정 지도는 방문 순서 번호와 직선 연결선을 표시한다. 일정 순서를 바꿔도 사용자가 옮긴 지도 카메라는 유지한다. 위치 미등록 방문지는 마커에서 제외하며 그 앞뒤를 임의로 연결하지 않는다. 길찾기나 이동 시간 계산은 제공하지 않는다.
+
+- **보관함 → 지도**: 현재 검색·필터에 맞는 장소 중 유효한 저장 좌표가 있는 장소를 표시한다. 마커를 누르면 하단 장소 카드가 선택되며, 카드를 누르면 상세 화면으로 이동한다. 위치 미등록 장소는 목록에서 확인할 수 있다.
+- **보관함 → 장소 카드 → 장소 상세**: 상단 지도에 해당 장소의 마커를 표시한다. 수정 화면에서 돌아오면 지도 인스턴스를 유지하며 좌표를 갱신한다. 좌표 없는 장소는 위치 미등록 안내와 지도 검색 버튼을 제공한다.
+
 - SDK의 표시 이름으로 지역 검색을 실행하고, 클릭한 좌표와 검색 결과 사이의 거리를 비교해 가까운 순서로 보여준다. 검색 결과를 자동으로 같은 점포라고 확정하지 않는다.
 - 지역 검색은 최대 5건이다. 누른 가게가 없으면 동네·지점명을 더해 재검색한다. 이 구현에는 Reverse Geocoding API가 필요 없다.
 - 상호, 주소, 네이버 원본 업종, 위도·경도를 보관한다. 보관함 필터용 업종은 기존 6개 분류로 매핑하고 원본 업종도 별도로 유지한다.
@@ -61,6 +66,28 @@ python3 server/api.py
 - 개인 보관함은 기기에만 저장한다. 약속방 공유 서버와 기존 방 안의 시뮬레이션 지도는 별도 후속 범위다.
 
 ## 검증
+
+약속방 지도는 `com.example.androidproject.data.RoomMapsTest`에서 로컬 후보 선택·일정 연결선 순서·좌표 미등록 구간·화면 재생성과 공유 약속방의 실제 HTTP 응답 렌더링을 검사한다. 원격 팀 서버 대신 테스트용 API를 `127.0.0.1:18767`에 실행하고 아래 옵션으로 별도 검증 APK를 빌드한다. `verificationApiUrl`은 `verificationInstall`을 함께 지정했을 때만 적용된다.
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PverificationInstall -PverificationApiUrl=http://10.0.2.2:18767
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class com.example.androidproject.data.RoomMapsTest,com.example.androidproject.SavedPlacesMapTest,com.example.androidproject.MapPlaceTest com.example.androidproject.frontnextverify.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+기존 보관함·상세 검사와 일정 카드 위치 이동·더미 좌표 보완 검사를 포함해 총 21개다. 테스트 API는 `PLACE_SEARCH_PORT=18767`, 별도의 임시 `MOA_DB_PATH`로 `server/api.py`를 실행해 준비한다. 검증 후 일반 앱은 두 검증 옵션 없이 다시 빌드한다.
+
+저장 장소 지도 UI는 `SavedPlacesMapTest`에서 실제 마커 클릭·검색 필터·상세 수정 후 지도 유지·화면 재생성·좌표 미등록 상태를 검사한다. 상세 체크박스의 독립 선택·즉시 저장·실패 시 복구·메타데이터 보존과 보관함 복귀 후 필터 갱신도 검사한다. `MapPlaceTest`의 기존 지도·저장 회귀 검사와 함께 총 14개를 별도 검증 앱에서 실행한다. Gradle 기기 검사 보고서가 테스트 0개로 끝나는 환경에서는 아래처럼 검증용 APK 두 개를 직접 설치해 AndroidJUnitRunner를 실행한다.
+
+```sh
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PverificationInstall
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class com.example.androidproject.SavedPlacesMapTest,com.example.androidproject.MapPlaceTest com.example.androidproject.frontnextverify.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Windows PowerShell에서는 첫 명령의 `./gradlew` 대신 `.\gradlew.bat`를 사용한다. 검증이 끝나면 `verificationInstall` 없이 일반 디버그 APK를 다시 빌드한다.
 
 ```sh
 python3 -m unittest discover -s server -v

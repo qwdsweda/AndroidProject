@@ -32,6 +32,8 @@ import com.example.androidproject.data.Place;
 import com.example.androidproject.data.PlaceRepository;
 import com.example.androidproject.data.RoomStore;
 import com.example.androidproject.data.UserPrefs;
+import com.example.androidproject.ui.map.MapPin;
+import com.example.androidproject.ui.map.SavedPlacesMap;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
@@ -47,9 +49,9 @@ import java.util.Set;
 
 /**
  * ⚠ 제안 프로토타입 · 약속방 (나준상 담당 범위).
- * 후보 투표(4.6 랭킹 카드) / 지도(시뮬레이션) / 코스(순서 바꾸기·시간·확정)를 한 화면의 탭으로 보여준다.
+ * 후보 투표 / 실제 네이버 지도 / 일정(순서 바꾸기·시간·확정)을 한 화면의 탭으로 보여준다.
  * 실제로 동작: 내 투표, 업종 필터, 보관함 장소를 후보로 추가, 코스 순서·시간 변경, 확정 상태.
- * 시뮬레이션: 다른 참여자의 투표·의견, 지도 위치, 실시간 동기화 없음.
+ * 다른 참여자의 투표·의견은 로컬 시연용 데이터다.
  */
 public class RoomActivity extends AppCompatActivity {
     public static final String EXTRA_ROOM = "room_id";
@@ -58,7 +60,7 @@ public class RoomActivity extends AppCompatActivity {
     private RoomStore.Room room;
     private int tab = 3;
     private String filter = "전체";
-    private String selectedPin;
+    private String selectedPin, selectedCoursePin;
 
     private TextView title, sub;
     private LinearLayout members;
@@ -67,7 +69,7 @@ public class RoomActivity extends AppCompatActivity {
     private ChipGroup filterGroup;
     private RecyclerView candidateList, courseList;
     private TextView emptyView, courseHint;
-    private RouteMapView map, courseMap;
+    private SavedPlacesMap map, courseMap;
     private View mapCard;
     private TextView mapRank, mapName, mapMeta;
     private MaterialButton secondaryBtn, primaryBtn;
@@ -88,6 +90,11 @@ public class RoomActivity extends AppCompatActivity {
         if (room == null) { finish(); return; }
         tab = state != null ? state.getInt(EXTRA_TAB, 3) : getIntent().getIntExtra(EXTRA_TAB, 3);
         if (tab < 0 || tab > 3) tab = 3;
+        if (state != null) {
+            selectedPin = state.getString("selected_pin");
+            selectedCoursePin = state.getString("selected_course_pin");
+            filter = state.getString("filter", "전체");
+        }
 
         EdgeToEdge.enable(this);
         // 공통 Manifest를 바꾸지 않고 이 화면에서만 키보드 리사이즈를 적용한다.
@@ -120,8 +127,9 @@ public class RoomActivity extends AppCompatActivity {
         candidateList.setAdapter(candidates);
         emptyView = findViewById(R.id.room_empty);
 
-        map = findViewById(R.id.room_map);
-        map.setOnCandidateClick(c -> { selectedPin = c.id; renderMap(); });
+        map = new SavedPlacesMap(this, R.id.room_map, findViewById(R.id.room_map_status),
+                state != null && tab == 1, null);
+        map.setOnPinClick(pin -> { selectedPin = pin.id; renderMap(); });
         mapCard = findViewById(R.id.map_card);
         mapRank = findViewById(R.id.map_card_rank);
         mapName = findViewById(R.id.map_card_name);
@@ -133,7 +141,9 @@ public class RoomActivity extends AppCompatActivity {
             return c != null;
         });
 
-        courseMap = findViewById(R.id.course_map);
+        courseMap = new SavedPlacesMap(this, R.id.course_map, findViewById(R.id.course_map_status),
+                state != null && tab == 2, null);
+        courseMap.setOnPinClick(pin -> { selectedCoursePin = pin.id; openCandidate(pin.id); });
         courseHint = findViewById(R.id.course_hint);
         courseList = findViewById(R.id.course_list);
         courseList.setLayoutManager(new LinearLayoutManager(this));
@@ -173,9 +183,32 @@ public class RoomActivity extends AppCompatActivity {
         });
     }
 
-    @Override protected void onResume() { super.onResume(); render(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (map != null) map.onResume();
+        if (courseMap != null) courseMap.onResume();
+        if (room != null) {
+            try { RoomStore.get().refreshCandidateLocations(room, new PlaceRepository(this).getMyPlaces()); }
+            catch (IllegalStateException e) { snack(e.getMessage()); }
+            render();
+        }
+    }
+    @Override protected void onPause() {
+        if (map != null) map.onPause();
+        if (courseMap != null) courseMap.onPause();
+        super.onPause();
+    }
+    @Override protected void onDestroy() {
+        if (map != null) map.close();
+        if (courseMap != null) courseMap.close();
+        super.onDestroy();
+    }
 
-    @Override protected void onSaveInstanceState(@NonNull Bundle out) { out.putInt(EXTRA_TAB, tab); super.onSaveInstanceState(out); }
+    @Override protected void onSaveInstanceState(@NonNull Bundle out) {
+        out.putInt(EXTRA_TAB, tab); out.putString("selected_pin", selectedPin); out.putString("filter", filter);
+        out.putString("selected_course_pin", selectedCoursePin);
+        super.onSaveInstanceState(out);
+    }
 
     private void render() {
         title.setText(room.name);
@@ -391,14 +424,18 @@ public class RoomActivity extends AppCompatActivity {
     // ---------- 지도 ----------
     private void renderMap() {
         List<RoomStore.Candidate> ranked = room.ranked();
-        if (ranked.isEmpty()) { map.show(ranked, false, null); mapCard.setVisibility(View.GONE); return; }
-        if (selectedPin == null || room.candidate(selectedPin) == null) selectedPin = ranked.get(0).id;
-        map.show(ranked, false, selectedPin);
+        if (ranked.isEmpty()) { map.showPins(new ArrayList<>(), false, null); mapCard.setVisibility(View.GONE); return; }
+        if (selectedPin == null || room.candidate(selectedPin) == null) {
+            selectedPin = ranked.get(0).id;
+            for (RoomStore.Candidate candidate : ranked) if (hasLocation(candidate)) { selectedPin = candidate.id; break; }
+        }
+        map.showPins(mapPins(ranked), false, selectedPin);
         RoomStore.Candidate c = room.candidate(selectedPin);
         mapCard.setVisibility(View.VISIBLE);
         mapRank.setText(rankLabel(c, ranked));
         mapName.setText(c.name);
-        mapMeta.setText(c.category + " · " + c.area + " · " + c.voters.size() + "명이 골랐어요");
+        mapMeta.setText(c.category + " · " + c.area + " · " + c.voters.size() + "명이 골랐어요"
+                + (hasLocation(c) ? "" : " · 위치 미등록"));
         mapCard.setContentDescription(c.name + ", " + mapRank.getText() + ", 자세히 보기");
     }
 
@@ -407,11 +444,28 @@ public class RoomActivity extends AppCompatActivity {
         course.notifyDataSetChanged();
         boolean done = "확정".equals(room.status);
         courseHint.setText(room.course.isEmpty() ? "아직 코스가 없어요. 후보 탭에서 투표를 마치거나 후보를 더 넣어 주세요"
-                : done ? "확정된 코스예요. 순서를 바꾸면 다시 확정해 주세요" : "손잡이를 끌어 순서를 바꾸고, 시간을 눌러 바꿔요");
+                : "카드를 누르면 지도에서 위치를 볼 수 있어요.\n" + (done ? "확정된 코스예요. 순서를 바꾸면 다시 확정해 주세요" : "손잡이를 끌어 순서를 바꾸고, 시간을 눌러 바꿔요"));
         renderCourseMap();
     }
 
-    private void renderCourseMap() { courseMap.show(room.courseCandidates(), true, null); }
+    private void renderCourseMap() { courseMap.showPins(mapPins(room.courseCandidates()), true, selectedCoursePin); }
+
+    private void focusCourseCandidate(RoomStore.Candidate candidate) {
+        if (courseMap.focusOnPin(candidate.id)) selectedCoursePin = candidate.id;
+        else snack("위치가 등록되지 않은 장소예요.");
+    }
+
+    private static List<MapPin> mapPins(List<RoomStore.Candidate> candidates) {
+        List<MapPin> pins = new ArrayList<>();
+        for (RoomStore.Candidate candidate : candidates)
+            pins.add(new MapPin(candidate.id, candidate.latitude, candidate.longitude,
+                    !candidate.voters.isEmpty(), candidate.name, candidate));
+        return pins;
+    }
+
+    private static boolean hasLocation(RoomStore.Candidate candidate) {
+        return new MapPin(candidate.id, candidate.latitude, candidate.longitude, true, candidate.name, candidate).hasLocation();
+    }
 
     private void addToCourse() {
         List<RoomStore.Candidate> rest = new ArrayList<>();
@@ -575,6 +629,7 @@ public class RoomActivity extends AppCompatActivity {
             h.time.setText(c.time.isEmpty() ? "시간" : c.time.replace(":", " : "));
             h.time.setContentDescription(c.name + " 방문 시간 " + (c.time.isEmpty() ? "정하기" : c.time));
             h.time.setOnClickListener(v -> editTime(c));
+            h.itemView.setOnClickListener(v -> focusCourseCandidate(c));
             h.grip.setOnTouchListener((v, e) -> {
                 if (e.getActionMasked() == MotionEvent.ACTION_DOWN) dragHelper.startDrag(h);
                 return false;

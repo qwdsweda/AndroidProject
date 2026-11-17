@@ -64,10 +64,10 @@ public class MenuDrawerController {
             close();
             activity.startActivity(new Intent(activity, ArchiveActivity.class));
         });
-        panel.findViewById(R.id.menu_rooms).setOnClickListener(v -> {
-            close();
-            listener.onMyRoomsSelected();
-        });
+//        panel.findViewById(R.id.menu_rooms).setOnClickListener(v -> {
+//            close();
+//            listener.onMyRoomsSelected();
+//        });
         panel.findViewById(R.id.menu_edit_nickname).setOnClickListener(v ->
                 NicknameDialog.show(activity, new UserPrefs(activity).getNickname(), nickname -> {
                     refreshNickname();
