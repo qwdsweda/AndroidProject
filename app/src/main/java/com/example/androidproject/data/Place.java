@@ -68,6 +68,12 @@ public class Place {
 
     public boolean hasLocation() { return hasCoordinates(); }
 
+    /** Change the two independent archive flags while preserving the place and its map metadata. */
+    public Place withStatuses(boolean wantToGo, boolean visited) {
+        return new Place(id, name, branch, region, address, category, wantToGo, visited,
+                source, sourceNote, savedAt, sourceId, latitude, longitude, providerCategory);
+    }
+
     public Place withLocation(double lat, double lng) {
         if (Double.isNaN(lat) || Double.isInfinite(lat) || Math.abs(lat) > 90
                 || Double.isNaN(lng) || Double.isInfinite(lng) || Math.abs(lng) > 180)

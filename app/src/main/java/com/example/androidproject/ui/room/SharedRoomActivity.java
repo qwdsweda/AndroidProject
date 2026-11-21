@@ -24,6 +24,7 @@ import com.example.androidproject.R;
 import com.example.androidproject.common.Ui;
 import com.example.androidproject.data.*;
 import com.example.androidproject.ui.map.MapPin;
+import com.example.androidproject.ui.map.SavedPlacesMap;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import org.json.JSONArray;
@@ -41,11 +42,11 @@ public final class SharedRoomActivity extends AppCompatActivity {
     private int tab=3;
     private JSONObject room;
     private RoomApi api;
-    private String path, selected="";
+    private String path, selected="", selectedCourse="";
     private boolean active, reading, offline;
     private EditText input;
     private RecyclerView messages;
-    private RouteMapView map, courseMap;
+    private SavedPlacesMap map, courseMap;
     private final Rows chat=new Rows(3), candidates=new Rows(0), course=new Rows(2);
     private final SimpleDateFormat time=new SimpleDateFormat("HH:mm",Locale.KOREA);
 
@@ -63,8 +64,10 @@ public final class SharedRoomActivity extends AppCompatActivity {
             return insets;
         });
         messages=rows(R.id.room_messages,chat);rows(R.id.room_candidates,candidates);rows(R.id.course_list,course);
-        map=findViewById(R.id.room_map);courseMap=findViewById(R.id.course_map);
+        map=new SavedPlacesMap(this,R.id.room_map,findViewById(R.id.room_map_status),saved!=null && saved.getInt("tab",3)==1,null);
+        courseMap=new SavedPlacesMap(this,R.id.course_map,findViewById(R.id.course_map_status),saved!=null && saved.getInt("tab",3)==2,null);
         map.setOnPinClick(pin->{selected=pin.id;render();});
+        courseMap.setOnPinClick(pin->{selectedCourse=pin.id;JSONObject candidate=findCandidate(pin.id);if(candidate!=null)options(candidate);});
         input=findViewById(R.id.room_message_input);
         findViewById(R.id.room_message_send).setOnClickListener(v->sendMessage());
         input.setOnEditorActionListener((v,action,e)->{if(action!=EditorInfo.IME_ACTION_SEND)return false;sendMessage();return true;});
@@ -80,13 +83,13 @@ public final class SharedRoomActivity extends AppCompatActivity {
             write("POST",tab==2?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();});});
         findViewById(R.id.map_card).setOnClickListener(v->{JSONObject c=findCandidate(selected);if(c!=null)options(c);});
         findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
-        if(saved!=null) tab=saved.getInt("tab",3);
+        if(saved!=null) {tab=saved.getInt("tab",3);selected=saved.getString("selected","");selectedCourse=saved.getString("selected_course","");}
         render();
     }
-    @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);}
-    @Override protected void onResume(){super.onResume();active=true;if(api!=null)fetch();}
-    @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);super.onPause();}
-    @Override protected void onDestroy(){if(api!=null)api.close();super.onDestroy();}
+    @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
+    @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null)fetch();}
+    @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);if(map!=null)map.onPause();if(courseMap!=null)courseMap.onPause();super.onPause();}
+    @Override protected void onDestroy(){if(api!=null)api.close();if(map!=null)map.close();if(courseMap!=null)courseMap.close();super.onDestroy();}
     private void schedule(){clock.removeCallbacksAndMessages(null);if(active)clock.postDelayed(this::fetch,offline?8000:3500);}
     private void fetch(){
         if(!active || reading)return;
@@ -152,19 +155,20 @@ public final class SharedRoomActivity extends AppCompatActivity {
         findViewById(R.id.action_primary).setEnabled(owner() && !offline);
         boolean tie=room.optJSONObject("revote").length()>0;
         visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
-        label(R.id.course_hint,array("course").length()==0?"투표 마감 후 업종별 코스가 표시돼요.":room.optString("status"));
+        label(R.id.course_hint,array("course").length()==0?"투표 마감 후 업종별 코스가 표시돼요.":room.optString("status")+" · 카드를 누르면 지도에서 위치를 볼 수 있어요.");
         List<MapPin> pins=new ArrayList<>(),route=new ArrayList<>();
         JSONArray a=array("candidates");
         for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);
             pins.add(new MapPin(c.optString("id"),c.optDouble("latitude",Double.NaN),c.optDouble("longitude",Double.NaN),
-                    0.12f+(i%4)*0.22f,0.2f+(i/4%4)*0.18f,votes(c).length()>0,c));}
-        if(findCandidate(selected)==null)selected=pins.isEmpty()?"":pins.get(0).id;
+                    votes(c).length()>0,c.optString("name"),c));}
+        if(findCandidate(selected)==null){selected=pins.isEmpty()?"":pins.get(0).id;for(MapPin pin:pins)if(pin.hasLocation()){selected=pin.id;break;}}
         map.showPins(pins,false,selected);
         for(int i=0;i<array("course").length();i++)for(MapPin p:pins)
             if(p.id.equals(array("course").optJSONObject(i).optString("candidateId")))route.add(p);
-        courseMap.showPins(route,true,null);
+        courseMap.showPins(route,true,selectedCourse);
         JSONObject pin=findCandidate(selected);visible(R.id.map_card,pin!=null);
-        if(pin!=null){label(R.id.map_card_name,pin.optString("name"));label(R.id.map_card_meta,pin.optString("address"));label(R.id.map_card_rank,votes(pin).length()+"표");}
+        if(pin!=null){label(R.id.map_card_name,pin.optString("name"));label(R.id.map_card_meta,pin.optString("address")
+                +(new MapPin(selected,pin.optDouble("latitude",Double.NaN),pin.optDouble("longitude",Double.NaN),true,"",pin).hasLocation()?"":" · 위치 미등록"));label(R.id.map_card_rank,votes(pin).length()+"표");}
         chat.notifyDataSetChanged();candidates.notifyDataSetChanged();course.notifyDataSetChanged();
     }
     private void addPlace(){
@@ -212,7 +216,11 @@ public final class SharedRoomActivity extends AppCompatActivity {
             JSONObject c=type==2?findCandidate(obj.optString("candidateId")):obj;if(c==null)return;
             ((TextView)h.itemView.findViewById(android.R.id.text1)).setText((type==2?(pos+1)+". ":"")+c.optString("name"));
             ((TextView)h.itemView.findViewById(android.R.id.text2)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표");
-            h.itemView.setOnClickListener(v->options(c));
+            h.itemView.setOnClickListener(v->{
+                if(type!=2){options(c);return;}
+                if(courseMap.focusOnPin(c.optString("id")))selectedCourse=c.optString("id");
+                else notice("위치가 등록되지 않은 장소예요.");
+            });
         }
         final class Holder extends RecyclerView.ViewHolder{Holder(View view){super(view);}}
     }

@@ -128,16 +128,28 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <FrameLayout android:id="@+id/pane_messages" android:layout_width="match_parent"
-            android:layout_height="match_parent" android:visibility="gone">
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/room_messages"
-                android:layout_width="match_parent" android:layout_height="match_parent"
-                android:clipToPadding="false" android:paddingStart="@dimen/space_5"
-                android:paddingEnd="@dimen/space_5" android:paddingTop="16dp" android:paddingBottom="8dp" />
-            <TextView android:id="@+id/room_messages_empty" android:layout_width="match_parent"
-                android:layout_height="match_parent" android:gravity="center" android:padding="24dp"
+        <FrameLayout android:id="@+id/pane_messages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone">
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/room_messages"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingStart="@dimen/space_5"
+                android:paddingEnd="@dimen/space_5"
+                android:paddingTop="16dp"
+                android:paddingBottom="8dp" />
+            <TextView
+                android:id="@+id/room_messages_empty"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:padding="24dp"
                 android:text="아직 방 의견이 없어요.\n첫 의견을 남겨 주세요"
-                android:textColor="@color/gray_500" android:visibility="gone" />
+                android:textColor="@color/gray_500"
+                android:visibility="gone" />
         </FrameLayout>
 
         <!-- 후보 -->
@@ -208,7 +220,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- 지도 (시뮬레이션) -->
+        <!-- Naver map: candidate card and status stay outside the map attribution. -->
         <LinearLayout
             android:id="@+id/pane_map"
             android:layout_width="match_parent"
@@ -219,12 +231,20 @@
             android:paddingEnd="@dimen/space_5"
             android:visibility="gone">
 
-            <com.example.androidproject.ui.room.RouteMapView
+            <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/room_map"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:contentDescription="후보 위치 지도 (예시)" />
+                android:contentDescription="@string/room_map_description" />
+
+            <TextView
+                android:id="@+id/room_map_status"
+                style="@style/Text.App.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:accessibilityLiveRegion="polite" />
 
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/map_card"
@@ -288,14 +308,23 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <com.example.androidproject.ui.room.RouteMapView
+            <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/course_map"
                 android:layout_width="match_parent"
                 android:layout_height="180dp"
                 android:layout_marginStart="@dimen/space_5"
                 android:layout_marginTop="@dimen/space_3"
                 android:layout_marginEnd="@dimen/space_5"
-                android:contentDescription="코스 경로 지도 (예시)" />
+                android:contentDescription="@string/course_map_description" />
+
+            <TextView
+                android:id="@+id/course_map_status"
+                style="@style/Text.App.Caption"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="20dp"
+                android:layout_marginTop="6dp"
+                android:accessibilityLiveRegion="polite" />
 
             <TextView
                 android:id="@+id/course_hint"
@@ -346,16 +375,36 @@
             android:minWidth="0dp" />
     </LinearLayout>
 
-    <LinearLayout android:id="@+id/room_composer" android:layout_width="match_parent" android:layout_height="wrap_content"
-        android:gravity="bottom" android:paddingStart="@dimen/space_5" android:paddingEnd="@dimen/space_5"
-        android:paddingTop="8dp" android:paddingBottom="12dp">
-        <EditText android:id="@+id/room_message_input" android:layout_width="0dp"
-            android:layout_height="wrap_content" android:layout_weight="1" android:minHeight="44dp"
-            android:maxLines="3" android:gravity="top|start" android:hint="방 전체에 의견 남기기"
-            android:inputType="textCapSentences|textMultiLine" android:imeOptions="actionSend" android:textSize="14sp" />
-        <ImageButton android:id="@+id/room_message_send" android:layout_width="48dp"
-            android:layout_height="48dp" android:layout_marginStart="8dp" android:background="@drawable/bg_send"
-            android:contentDescription="방 의견 보내기" android:padding="12dp" android:src="@drawable/ic_send"
+    <LinearLayout
+        android:id="@+id/room_composer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="bottom"
+        android:paddingStart="@dimen/space_5"
+        android:paddingEnd="@dimen/space_5"
+        android:paddingTop="8dp"
+        android:paddingBottom="12dp">
+        <EditText
+            android:id="@+id/room_message_input"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:maxLines="3"
+            android:gravity="top|start"
+            android:hint="방 전체에 의견 남기기"
+            android:inputType="textCapSentences|textMultiLine"
+            android:imeOptions="actionSend"
+            android:textSize="14sp" />
+        <ImageButton
+            android:id="@+id/room_message_send"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_send"
+            android:contentDescription="방 의견 보내기"
+            android:padding="12dp"
+            android:src="@drawable/ic_send"
             app:tint="@color/white" />
     </LinearLayout>
 </LinearLayout>

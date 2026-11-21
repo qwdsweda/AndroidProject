@@ -50,6 +50,11 @@
     <string name="source_format">출처 · %1$s</string>
 
     <!-- 장소 상세 -->
+    <string name="room_map_description">후보 장소의 네이버 지도</string>
+    <string name="course_map_description">일정 방문 순서의 네이버 지도</string>
+    <string name="detail_edit_info">장소 정보 수정</string>
+    <string name="detail_status_save_failed">상태를 저장하지 못했어요. 다시 시도해 주세요.</string>
     <string name="detail_format">상호  %1$s\n주소  %2$s\n분류  %3$s · %4$s\n상태  %5$s\n원본  %6$s\n\n%7$s</string>
     <string name="detail_followup">원본 열기·수정·약속 후보 등록은 다음 단계 기능이에요.</string>
+    <string name="detail_open_naver">네이버 지도에서 더 보기</string>
 </resources>
