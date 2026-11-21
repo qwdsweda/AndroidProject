@@ -2,29 +2,73 @@ package com.example.androidproject.ui.place;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.widget.CheckBox;
+import android.widget.LinearLayout;
+import androidx.activity.EdgeToEdge;
 import com.example.androidproject.R;
 import com.example.androidproject.common.FormActivity;
+import com.example.androidproject.common.NaverMapLink;
+import com.example.androidproject.common.InsetsHelper;
 import com.example.androidproject.data.*;
+import com.example.androidproject.ui.map.SavedPlacesMap;
+import com.example.androidproject.ui.map.PlaceMapActivity;
 import com.example.androidproject.ui.share.ShareReceiveActivity;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.checkbox.MaterialCheckBox;
+import com.google.android.material.snackbar.Snackbar;
 
 public class PlaceDetailActivity extends FormActivity {
-    @Override protected void onCreate(Bundle state){super.onCreate(state);screen("장소 상세");}
-    @Override protected void onResume(){super.onResume();render();}
+    private SavedPlacesMap map;
+    private MaterialToolbar toolbar;
+    private CheckBox want, visited;
+    private Place currentPlace;
+    private boolean bindingStatuses;
+    @Override protected void onCreate(Bundle state){
+        super.onCreate(state);
+        EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_place_detail);
+        InsetsHelper.applySystemBars(findViewById(R.id.place_detail_root));
+        toolbar=findViewById(R.id.place_detail_toolbar);
+        toolbar.setNavigationOnClickListener(v->getOnBackPressedDispatcher().onBackPressed());
+        toolbar.inflateMenu(R.menu.place_detail_menu);
+        toolbar.setOnMenuItemClickListener(item->{
+            if(currentPlace==null)return false;
+            if(item.getItemId()==R.id.detail_naver_map && currentPlace.hasCoordinates()){
+                NaverMapLink.open(this,currentPlace.displayName(),currentPlace.address,currentPlace.latitude,currentPlace.longitude);
+                return true;
+            }
+            if(item.getItemId()!=R.id.detail_edit)return false;
+            startActivity(new Intent(this,PlaceEditActivity.class).putExtra("place_id",currentPlace.id));
+            return true;
+        });
+        content=findViewById(R.id.place_detail_content);
+        map=new SavedPlacesMap(this,R.id.place_detail_map,findViewById(R.id.place_detail_map_status),
+                state!=null,null);
+    }
+    @Override protected void onResume(){super.onResume();map.onResume();render();}
+    @Override protected void onPause(){if(map!=null)map.onPause();super.onPause();}
+    @Override protected void onDestroy(){if(map!=null)map.close();super.onDestroy();}
     private void render(){
         content.removeAllViews();
         try {
             PlaceRepository repo=new PlaceRepository(this);Place p=repo.find(getIntent().getStringExtra("place_id"));
-            if(p==null){text("보관함에 없는 장소예요.");return;}
-            text(p.displayName()).setTextSize(24);text(p.address);text(p.category+" · "+p.region);
-            if(p.hasCoordinates()) {
-                text(p.providerCategory);
-                button("네이버 지도에서 더 보기",R.id.detail_naver_map,
-                        v->com.example.androidproject.common.NaverMapLink.open(this,p.displayName(),p.address,p.latitude,p.longitude));
+            currentPlace=p;
+            toolbar.getMenu().findItem(R.id.detail_naver_map).setVisible(p!=null && p.hasCoordinates());
+            toolbar.getMenu().findItem(R.id.detail_edit).setVisible(p!=null);
+            if(p==null){
+                map.showPlaces(java.util.Collections.emptyList(),null,"보관함에 없는 장소예요.");
+                text("보관함에 없는 장소예요.");return;
             }
-            text((p.wantToGo?"가고 싶은 곳  ":"")+(p.visited?"다녀온 곳":""));
+            updateMap(p);
+            text(p.displayName()).setTextSize(24);text(p.address);text(p.category+" · "+p.region);
+            if(!p.providerCategory.isEmpty())text(p.providerCategory);
+            statusControls(p);
+            if(!p.hasCoordinates()) {
+                button("지도에서 장소 찾기",android.view.View.generateViewId(),
+                        v->startActivity(new Intent(this,PlaceMapActivity.class)));
+            }
             if(!p.sourceNote.isEmpty())text("메모\n"+p.sourceNote);
-            button("장소 정보·상태 수정",R.id.detail_edit,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("place_id",p.id)));
             text("연결한 원본");
             java.util.List<SharedSource> sources=new SourceRepository(this).forPlace(p.id);
             if(sources.isEmpty())text(p.hasCoordinates()?"지도에서 찾은 장소예요. 상세 정보는 네이버 지도에서 확인할 수 있어요.":"연결된 공유 원본이 없어요.");
@@ -37,5 +81,47 @@ public class PlaceDetailActivity extends FormActivity {
                     try{new SourceRepository(this).detachPlace(p.id);repo.delete(p.id);finish();}catch(Exception e){error(e);}
                 }).show());
         }catch(Exception e){error(e);}
+    }
+
+    private void updateMap(Place place){
+        map.showPlaces(java.util.Collections.singletonList(place),place.id,place.hasCoordinates()
+                ? "저장한 장소의 위치예요."
+                : "저장된 위치가 없어요. 지도에서 장소를 찾아 저장해 주세요.");
+    }
+
+    private void statusControls(Place place){
+        LinearLayout row=new LinearLayout(this);
+        row.setId(R.id.detail_status_group);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        want=new MaterialCheckBox(this);want.setId(R.id.detail_want);want.setText(R.string.status_want);
+        visited=new MaterialCheckBox(this);visited.setId(R.id.detail_visited);visited.setText(R.string.status_visited);
+        for(CheckBox box:new CheckBox[]{want,visited}){
+            box.setTextSize(14);box.setMinHeight(dp(48));
+            row.addView(box,new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1));
+        }
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+        params.topMargin=dp(8);params.bottomMargin=dp(8);
+        content.addView(row,params);
+        bindStatuses(place);
+        want.setOnCheckedChangeListener((button,checked)->saveStatuses());
+        visited.setOnCheckedChangeListener((button,checked)->saveStatuses());
+    }
+
+    private void bindStatuses(Place place){
+        bindingStatuses=true;
+        try{want.setChecked(place.wantToGo);visited.setChecked(place.visited);}
+        finally{bindingStatuses=false;}
+    }
+
+    private void saveStatuses(){
+        if(bindingStatuses || currentPlace==null)return;
+        try{
+            currentPlace=new PlaceRepository(this).updateStatuses(currentPlace.id,want.isChecked(),visited.isChecked());
+        }catch(Exception e){
+            bindStatuses(currentPlace);
+            Snackbar.make(content,R.string.detail_status_save_failed,Snackbar.LENGTH_LONG).show();
+            return;
+        }
+        updateMap(currentPlace);
     }
 }

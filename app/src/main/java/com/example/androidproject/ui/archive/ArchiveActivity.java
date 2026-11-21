@@ -13,8 +13,7 @@ import com.example.androidproject.common.SimpleTextWatcher;
 import com.example.androidproject.ui.place.PlaceDetailActivity;
 import com.example.androidproject.ui.share.ShareReceiveActivity;
 import com.example.androidproject.ui.share.PendingSourcesActivity;
-import com.example.androidproject.ui.map.MapPin;
-import com.example.androidproject.ui.room.RouteMapView;
+import com.example.androidproject.ui.map.SavedPlacesMap;
 
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
@@ -32,7 +31,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.ArrayList;
 import java.util.List;
 
-/** 개인 보관함 (이송은): 더미 장소 목록, 보기 선택, 빈 상태 2종, 상세 대화상자. */
+/** 개인 보관함: 저장된 장소의 목록, 필터와 실제 지도 보기. */
 public class ArchiveActivity extends AppCompatActivity {
     private PlaceRepository repository;
     private EditText query;
@@ -51,7 +50,7 @@ public class ArchiveActivity extends AppCompatActivity {
     private boolean mapMode;
     private String selectedPlace;
     private View mapPane, mapCard;
-    private RouteMapView map;
+    private SavedPlacesMap map;
     private TextView mapTag, mapName, mapMeta;
     private final List<Place> mapPlaces = new ArrayList<>();
 
@@ -94,12 +93,15 @@ public class ArchiveActivity extends AppCompatActivity {
         list.setAdapter(adapter);
 
         mapPane = findViewById(R.id.archive_map_pane);
-        map = findViewById(R.id.archive_map);
         mapCard = findViewById(R.id.archive_map_card);
         mapTag = findViewById(R.id.archive_map_tag);
         mapName = findViewById(R.id.archive_map_name);
         mapMeta = findViewById(R.id.archive_map_meta);
-        map.setOnPinClick(pin -> { selectedPlace = pin.id; renderMap(new ArrayList<>(mapPlaces)); });
+        map = new SavedPlacesMap(this, R.id.archive_map, findViewById(R.id.archive_map_legend),
+                savedInstanceState != null && mapMode, place -> {
+                    selectedPlace = place.id;
+                    renderMapCard();
+                });
         mapCard.setOnClickListener(v -> { Place p = find(selectedPlace); if (p != null) showDetail(p); });
         findViewById(R.id.archive_view_list).setOnClickListener(v -> { mapMode = false; render(); });
         findViewById(R.id.archive_view_map).setOnClickListener(v -> { mapMode = true; render(); });
@@ -177,32 +179,29 @@ public class ArchiveActivity extends AppCompatActivity {
     private void renderMap(List<Place> shown) {
         mapPlaces.clear();
         mapPlaces.addAll(shown);
-        if (shown.isEmpty()) { map.showPins(new ArrayList<>(), false, null); mapCard.setVisibility(View.GONE); return; }
-        if (find(selectedPlace) == null) selectedPlace = shown.get(0).id;
-        List<MapPin> pins = new ArrayList<>();
-        for (Place p : shown) {
-            float[] xy = mapPosition(p);
-            pins.add(new MapPin(p.id, p.hasCoordinates() ? p.latitude : Double.NaN, p.hasCoordinates() ? p.longitude : Double.NaN, xy[0], xy[1], p.wantToGo || !p.visited, p));
+        if (find(selectedPlace) == null && !shown.isEmpty()) {
+            selectedPlace = shown.get(0).id;
+            for (Place place : shown) if (place.hasCoordinates()) { selectedPlace = place.id; break; }
         }
-        map.showPins(pins, false, selectedPlace);
-        Place p = find(selectedPlace);
-        mapCard.setVisibility(View.VISIBLE);
-        mapTag.setText(p.wantToGo && p.visited ? "가고 싶은 곳 · 다녀온 곳" : p.visited ? "다녀온 곳" : "가고 싶은 곳");
-        mapName.setText(p.displayName());
-        String where = p.address.isEmpty() ? p.region : p.address;
-        mapMeta.setText(p.category + (where.isEmpty() ? "" : " · " + where));
-        mapCard.setContentDescription(p.displayName() + ", " + mapTag.getText() + ", 자세히 보기");
+        int located = 0;
+        for (Place place : shown) if (place.hasCoordinates()) located++;
+        String hint = located == 0 ? "위치가 등록된 장소가 없어요. 목록에서 장소를 확인해 주세요."
+                : "파란 핀은 가고 싶은 곳이에요."
+                    + (located < shown.size() ? "\n위치 미등록 " + (shown.size() - located) + "곳은 목록에서 확인해 주세요." : "");
+        map.showPlaces(shown, selectedPlace, hint);
+        renderMapCard();
     }
 
-    /**
-     * ⚠ 예시 위치. 좌표(위도·경도)가 없는 장소는 id로 늘 같은 자리(0~1)를 만든다.
-     * 보관함의 모든 장소에 좌표가 있으면 RouteMapView가 이 값 대신 실제 상대 위치로 찍는다.
-     */
-    static float[] mapPosition(Place p) {
-        int h = (p.id + "|" + p.address).hashCode();
-        float x = 0.08f + ((h & 0xffff) / 65535f) * 0.84f;
-        float y = 0.10f + (((h >>> 16) & 0xffff) / 65535f) * 0.66f;
-        return new float[]{x, y};
+    private void renderMapCard() {
+        Place p = find(selectedPlace);
+        if (p == null) { mapCard.setVisibility(View.GONE); return; }
+        mapCard.setVisibility(View.VISIBLE);
+        mapTag.setText(PlaceAdapter.statusText(this, p));
+        mapName.setText(p.displayName());
+        String where = p.address.isEmpty() ? p.region : p.address;
+        mapMeta.setText(p.category + (where.isEmpty() ? "" : " · " + where)
+                + (p.hasCoordinates() ? "" : " · 위치 미등록"));
+        mapCard.setContentDescription(p.displayName() + ", " + mapTag.getText() + ", 자세히 보기");
     }
 
     private Place find(String id) {
@@ -222,12 +221,18 @@ public class ArchiveActivity extends AppCompatActivity {
         }
     }
 
-    /** 별도 상세 화면 대신 간단한 대화상자 (1차 요구서 허용 범위) */
+    /** Open the saved place and its map in the detail screen. */
     private void showDetail(Place place) {
         startActivity(new Intent(this, PlaceDetailActivity.class).putExtra("place_id", place.id));
     }
 
-    @Override protected void onResume() { super.onResume(); if (adapter != null) { updateSpinners(); render(); } }
+    @Override protected void onResume() {
+        super.onResume();
+        if (map != null) map.onResume();
+        if (adapter != null) { updateSpinners(); render(); }
+    }
+    @Override protected void onPause() { if (map != null) map.onPause(); super.onPause(); }
+    @Override protected void onDestroy() { if (map != null) map.close(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("category", selectedCategory); state.putString("region", selectedRegion);
         state.putString("query", query.getText().toString()); state.putString("filter", filter.name());

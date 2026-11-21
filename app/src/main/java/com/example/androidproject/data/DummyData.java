@@ -27,7 +27,7 @@ final class DummyData {
                 "카카오맵", "장소 공유 링크 (예시)"));
         list.add(new Place("p4", "파스타 노을 (예시)", "해운대점", "부산 해운대구",
                 "부산 해운대구 우동 (예시 주소)", "음식점", true, false,
-                "인스타그램", "여행 맛집 게시물 캡처 (예시)"));
+                "인스타그램", "여행 맛집 게시물 캡처 (예시)").withLocation(35.1631, 129.1635));
         list.add(new Place("p5", "전시공간 여백 (예시)", "", "서울 종로구",
                 "서울 종로구 삼청동 (예시 주소)", "문화·전시", true, true,
                 "인스타그램", "전시 홍보 게시물 캡처 (예시)"));
@@ -37,7 +37,17 @@ final class DummyData {
         list.add(new Place("p7", "편집숍 모음 (예시)", "망원점", "서울 마포구",
                 "서울 마포구 망원동 (예시 주소) — 이름이 아주 긴 경우의 줄바꿈 확인용",
                 "쇼핑", false, true,
-                "카카오맵", "장소 공유 링크 (예시)"));
+                "카카오맵", "장소 공유 링크 (예시)").withLocation(37.5563, 126.9014));
         return Collections.unmodifiableList(list);
+    }
+
+    /** Illustrative map points for these fictional venues, never a real business lookup. */
+    static Place fillSampleCoordinates(Place place) {
+        if (place.hasCoordinates()) return place;
+        for (Place sample : places()) if (sample.hasCoordinates() && sample.id.equals(place.id)
+                && sample.name.equals(place.name) && sample.branch.equals(place.branch)
+                && sample.address.equals(place.address) && sample.region.equals(place.region))
+            return place.withLocation(sample.latitude, sample.longitude);
+        return place;
     }
 }
