@@ -30,6 +30,9 @@
             android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
             android:maxLines="1" android:ellipsize="end" android:visibility="invisible" />
 
+        <Button android:id="@+id/room_manage" android:layout_width="wrap_content"
+            android:layout_height="48dp" android:text="약속 관리" android:visibility="gone" />
+
         <ImageButton
             android:id="@+id/room_code"
             android:layout_width="44dp"

@@ -58,7 +58,7 @@ def normalize(items):
             if identity in seen:
                 continue
             seen.add(identity)
-            results.append(dict(name=name, address=address, category=plain(item.get("category")),
+            results.append(dict(name=name, address=address, lotAddress=plain(item.get('address')), category=plain(item.get("category")),
                                 latitude=lat, longitude=lng))
         except (TypeError, KeyError, ValueError):
             continue

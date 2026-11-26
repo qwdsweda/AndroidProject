@@ -39,4 +39,5 @@ class PostgresStore(Store):
     def ready(self):
         with self.connect() as db:
             self.begin(db, False)
+            db.execute('SELECT 1 FROM visit_decisions LIMIT 0')
             return db.execute('SELECT max(version) AS v FROM schema_version').fetchone()['v'] == 1

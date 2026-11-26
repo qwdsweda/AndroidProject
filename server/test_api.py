@@ -50,6 +50,58 @@ class BackendTest(unittest.TestCase):
     def draft(self):
         return self.call('POST', self.root+'/draft', {'version': self.get()['version']})
 
+    def test_visit_is_private_revisioned_and_survives_leaving(self):
+        self.join()
+        c = self.candidate()
+        def owner(method, suffix, **data):
+            return self.call(method,self.root+suffix,dict(version=self.get()['version'], **data))
+        owner('PUT','/schedule',appointmentAtMillis=1)
+        owner('PUT','/course',stops=[dict(candidateId=c['id'],time='11:30')])
+        owner('POST','/confirm')
+        agenda = lambda user: self.call('GET','/v1/visits',user=user)
+        self.assertEqual([],agenda(self.outsider)['pending'])
+        pending = agenda(self.b)['pending'][0]
+        self.assertEqual(c['id'],pending['places'][0]['id'])
+        data = dict(version=pending['version'],mode='auto',candidateIds=[c['id']])
+        with self.assertRaises(ApiError):
+            self.call('POST',self.root+'/visits',dict(data,candidateIds=['another']),self.b)
+        receipt = self.call('POST',self.root+'/visits',data,self.b)
+        self.assertEqual(receipt,self.call('POST',self.root+'/visits',data,self.b))
+        self.assertEqual([],agenda(self.b)['pending'])
+        self.assertEqual([],agenda(self.a)['history'])
+        self.assertEqual(1,len(agenda(self.a)['pending']))
+        self.call('POST',self.root+'/leave',{},self.b)
+        self.assertEqual(receipt,agenda(self.b)['history'][0])
+        route='/v1/visits/'+self.room['id']
+        correction=dict(revision=1,candidateIds=[])
+        with self.assertRaises(ApiError): self.call('PUT',route,correction,self.outsider)
+        self.assertEqual('skip',self.call('PUT',route,correction,self.b)['mode'])
+        with self.assertRaises(ApiError): self.call('PUT',route,correction,self.b)
+        self.assertEqual([],agenda(self.b)['history'][0]['places'])
+
+    def test_rescheduled_cancelled_and_author_only_deletion(self):
+        self.join()
+        c=self.candidate()
+        for suffix in ('/messages','/candidates/'+c['id']+'/comments'):
+            self.call('POST',self.root+suffix,{'text':'내 글'},self.b)
+            seq=self.call('GET',self.root+suffix)['items'][0]['seq']
+            path=self.root+suffix+'/'+str(seq)
+            with self.assertRaises(ApiError): self.call('DELETE',path)
+            self.call('DELETE',path,user=self.b)
+            self.assertEqual([],self.call('GET',self.root+suffix)['items'])
+        self.call('PUT',self.root+'/course',dict(version=self.get()['version'],stops=[dict(candidateId=c['id'])]))
+        self.call('POST',self.root+'/confirm',dict(version=self.get()['version']))
+        with self.assertRaises(ApiError): self.call('PUT',self.root+'/schedule',dict(version=self.get()['version'],appointmentAtMillis=1),self.b)
+        for instant,expected in ((1,True),(4102444800000,False)):
+            self.call('PUT',self.root+'/schedule',dict(version=self.get()['version'],appointmentAtMillis=instant))
+            self.assertEqual(expected,bool(self.call('GET','/v1/visits')['pending']))
+        self.call('PUT',self.root+'/schedule',dict(version=self.get()['version'],appointmentAtMillis=1))
+        self.call('POST',self.root+'/cancel',dict(version=self.get()['version']))
+        self.assertEqual([],self.call('GET','/v1/visits')['pending'])
+        with self.assertRaises(ApiError):self.call('POST',self.root+'/messages',{'text':'closed'})
+        with self.assertRaises(ApiError):self.call('POST','/v1/rooms/join',{'code':self.room['code']},self.outsider)
+        self.assertTrue(self.call('POST',self.root+'/leave')['left'])
+
     def test_persists_across_restart(self):
         c = self.candidate()
         self.vote(c)

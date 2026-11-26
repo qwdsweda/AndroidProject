@@ -7,7 +7,7 @@
 ## 1. 새 PostgreSQL 만들기
 
 1. [Supabase 대시보드](https://supabase.com/dashboard)에서 New project. 예: 이름 `moa-team-test`. DB 비밀번호는 비밀번호 관리자에 저장한다. 과금 조건은 생성 화면에서 확인한다.
-2. 프로젝트의 **SQL Editor**에서 [001_init.sql](server/postgres/001_init.sql) 전체를 실행하고, 이어서 [002_worker_grants.sql](server/postgres/002_worker_grants.sql)을 실행한다. 테이블은 전용 `moa` 스키마에 만든다. 이 스키마를 공개 Data API의 exposed schemas에 추가하지 않는다.
+2. 프로젝트의 **SQL Editor**에서 [001_init.sql](server/postgres/001_init.sql) 전체를 실행하고, 이어서 [002_worker_grants.sql](server/postgres/002_worker_grants.sql), [003_visits.sql](server/postgres/003_visits.sql)을 순서대로 실행한다. 기존 팀 DB는 아직 적용하지 않은 파일만 실행한다. 테이블은 전용 `moa` 스키마에 만든다. 이 스키마를 공개 Data API의 exposed schemas에 추가하지 않는다.
 3. 생성된 로그인 역할 `moa_worker`에 새 임의 비밀번호를 설정한다. 예: PostgreSQL 클라이언트 `psql`로 프로젝트 관리자 연결 후 `\password moa_worker` (두 번 입력). SQL Editor의 SQL 문과 psql의 역슬래시 명령은 다르다. 사용자별 방 권한 검사는 워커가 담당하며 DB 관리 계정을 워커에 제공할 필요가 없다.
 4. 프로젝트 **Connect → Transaction pooler**에서 연결 URI를 확인한다. 호스트·포트·프로젝트 ref는 표시값을 그대로 쓰되, 사용자 이름은 `moa_worker.<project-ref>`, 비밀번호는 이 역할의 것으로 바꾼다. URL 특수문자는 퍼센트 인코딩하고 TLS를 활성화한다(최소 `sslmode=require`). 이 값이 RunPod의 `DATABASE_URL`이다. 앱이나 GitHub에 넣지 않는다. [연결 옵션](https://supabase.com/docs/guides/database/connecting-to-postgres)
 5. 이미 사용한 로컬 SQLite 방을 옮기려면 **새 DB에 팀원이 접속하기 전** 아래의 선택 절차를 수행한다. 새 약속방으로 테스트할 때는 생략한다.

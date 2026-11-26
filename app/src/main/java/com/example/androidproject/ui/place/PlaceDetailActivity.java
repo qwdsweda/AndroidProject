@@ -19,6 +19,8 @@ import com.google.android.material.checkbox.MaterialCheckBox;
 import com.google.android.material.snackbar.Snackbar;
 
 public class PlaceDetailActivity extends FormActivity {
+    private RoomApi api;
+    private final TeamCalls edits=new TeamCalls();
     private SavedPlacesMap map;
     private MaterialToolbar toolbar;
     private CheckBox want, visited;
@@ -48,7 +50,7 @@ public class PlaceDetailActivity extends FormActivity {
     }
     @Override protected void onResume(){super.onResume();map.onResume();render();}
     @Override protected void onPause(){if(map!=null)map.onPause();super.onPause();}
-    @Override protected void onDestroy(){if(map!=null)map.close();super.onDestroy();}
+    @Override protected void onDestroy(){if(map!=null)map.close();if(api!=null)api.close();super.onDestroy();}
     private void render(){
         content.removeAllViews();
         try {
@@ -74,7 +76,11 @@ public class PlaceDetailActivity extends FormActivity {
             if(sources.isEmpty())text(p.hasCoordinates()?"지도에서 찾은 장소예요. 상세 정보는 네이버 지도에서 확인할 수 있어요.":"연결된 공유 원본이 없어요.");
             int index=0;for(SharedSource source:sources){final String id=source.id;
                 button("원본 "+(++index)+" 확인",android.view.View.generateViewId(),v->startActivity(new Intent(this,ShareReceiveActivity.class).putExtra("source_id",id)));}
-            text("약속 후보 등록은 방 목록 API 및 나준상 담당 화면의 연결 규격이 준비되면 연결해요. 개인 메모는 전달하지 않아요.");
+            if(com.example.androidproject.BuildConfig.TEAM_MODE) {
+                button("약속방에 후보로 추가",android.view.View.generateViewId(),v->chooseRoom(p));
+                button("이 장소의 방문 이력",android.view.View.generateViewId(),v->startActivity(new Intent(this,
+                        com.example.androidproject.ui.settings.VisitHistoryActivity.class).putExtra("name",p.displayName()).putExtra("address",p.address)));
+            }
             button("보관함에서 삭제",R.id.detail_delete,v->new MaterialAlertDialogBuilder(this).setTitle("이 장소를 삭제할까요?")
                 .setMessage("공유 원본은 확인 필요 자료로 남겨요. 방에 공유한 후보는 별도로 관리돼요.")
                 .setNegativeButton("취소",null).setPositiveButton("삭제",(d,w)->{
@@ -83,6 +89,23 @@ public class PlaceDetailActivity extends FormActivity {
         }catch(Exception e){error(e);}
     }
 
+    private void chooseRoom(Place place) {
+        if(api==null) api=new RoomApi(this);
+        String name=new UserPrefs(this).getNickname();
+        api.connect(name.isEmpty()?"사용자":name,TeamCalls.callback(me->api.request("GET","/v1/rooms",null,null,TeamCalls.callback(data->{
+            java.util.List<String> labels=new java.util.ArrayList<>(),ids=new java.util.ArrayList<>();
+            org.json.JSONArray items=data.optJSONArray("items");
+            for(int i=0;i<items.length();i++){org.json.JSONObject r=items.optJSONObject(i);if("취소".equals(r.optString("status")))continue;
+                labels.add(r.optString("name")+" · "+RoomStore.formatAppointment(r.optLong("appointmentAtMillis")));ids.add(r.optString("id"));}
+            if(ids.isEmpty()){Snackbar.make(content,"먼저 메인에서 약속방을 만들거나 참여해 주세요.",Snackbar.LENGTH_LONG).show();return;}
+            new MaterialAlertDialogBuilder(this).setTitle("후보를 추가할 약속방").setItems(labels.toArray(new String[0]),(d,i)->{
+                try {edits.write(api,"POST","/v1/rooms/"+ids.get(i)+"/candidates",RoomApi.candidateBody(place),
+                        r->Snackbar.make(content,"이 방의 후보 목록에 저장했어요.",Snackbar.LENGTH_LONG).show(),this::apiError);}
+                catch(Exception e){error(e);}
+            }).show();
+        },this::apiError)),this::apiError));
+    }
+    private void apiError(Exception e){error(new Exception(TeamCalls.message(e)));}
     private void updateMap(Place place){
         map.showPlaces(java.util.Collections.singletonList(place),place.id,place.hasCoordinates()
                 ? "저장한 장소의 위치예요."
