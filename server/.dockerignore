@@ -5,3 +5,5 @@
 !store.py
 !postgres_store.py
 !place_search.py
+!identify.py
+!visits.py

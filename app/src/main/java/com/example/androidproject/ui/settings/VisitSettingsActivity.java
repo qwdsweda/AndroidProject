@@ -10,7 +10,9 @@ import com.example.androidproject.data.UserPrefs;
 public class VisitSettingsActivity extends FormActivity {
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);screen("방문 후 보관 설정");
-        text("설정은 이 기기에 저장돼요. 약속일 확인과 실제 자동 보관은 서버·코스 연결 후 동작해요. 기존 기록은 바뀌지 않아요.");
+        text("약속 다음 날 앱을 열면 확정 코스에 이 설정을 적용해요.");
+        if(com.example.androidproject.BuildConfig.TEAM_MODE) button("내 방문 이력",android.view.View.generateViewId(),v->
+                startActivity(new android.content.Intent(this,VisitHistoryActivity.class)));
         RadioGroup group=new RadioGroup(this);group.setId(R.id.visit_modes);
         String[] labels={"매번 묻기","자동 보관","보관하지 않기"};
         int current=new UserPrefs(this).getVisitMode();
