@@ -43,7 +43,10 @@ public class HandoffFlowTest {
                 for(int k=windows.size()-1;k>=0;k--){
                     View v=find(windows.get(k),text);
                     if(v==null || !v.isEnabled())continue;
-                    if(v.isClickable()){done[0]=v.performClick();break;}
+                    if(v.isClickable()){
+                        // CompoundButton toggles even when no OnClickListener consumes the click.
+                        v.performClick();done[0]=true;break;
+                    }
                     for(View row=v;row.getParent() instanceof View;row=(View)row.getParent()){
                         if(row.getParent() instanceof android.widget.ListView){
                             android.widget.ListView list=(android.widget.ListView)row.getParent();
