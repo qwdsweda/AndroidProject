@@ -24,6 +24,18 @@ public final class SourceRepository {
         }
     }
     public SharedSource find(String id) { for(SharedSource s:all()) if(s.id.equals(id))return s; return null; }
+    /** Only reuse a confirmed native Maps share with the exact same URL on this device. */
+    public String previousMapPlace(SharedSource link) {
+        if (link.url.isEmpty() || !link.text.trim().equals(link.url)) return "";
+        String placeId = "";
+        for (SharedSource s : all()) {
+            if (!link.url.equals(s.url) || s.placeId.isEmpty() || !"식별 완료".equals(s.status)
+                    || !s.text.trim().matches("(?s)^\\[네이버\\s*지도\\].*")) continue;
+            if (!placeId.isEmpty() && !placeId.equals(s.placeId)) return "";
+            placeId = s.placeId;
+        }
+        return placeId;
+    }
     public SharedSource create(String text) {
         SharedSource s=new SharedSource(); s.id=UUID.randomUUID().toString(); s.text=text==null?"":text;
         Matcher m=Patterns.WEB_URL.matcher(s.text);
