@@ -20,9 +20,10 @@ public final class SourceAnalysis {
     public static boolean busy(String id) { return running.contains(id); }
 
     public static void start(Context context, SharedSource source, String query) {
-        start(context,source,query,false);
+        start(context,source,query,"","",false);
     }
-    public static void start(Context context, SharedSource source, String query, boolean preview) {
+    public static void start(Context context, SharedSource source, String query, String address,
+                             String region, boolean preview) {
         Context app = context.getApplicationContext();
         SourceRepository repo = new SourceRepository(app);
         if (!running.add(source.id)) return;
@@ -47,17 +48,10 @@ public final class SourceAnalysis {
                 }
                 String name = new UserPrefs(app).getNickname();
                 api.connectBlocking(name.isEmpty() ? "사용자" : name);
-                String hint="";
-                if(!query.isEmpty() && source.analysis!=null && source.analysis.optJSONArray("mentions")!=null){
-                    org.json.JSONArray mentions=source.analysis.optJSONArray("mentions");
-                    for(int i=0;i<mentions.length();i++){
-                        JSONObject mention=mentions.optJSONObject(i);
-                        if(query.equals(mention.optString("name"))) {hint=mention.optString("address");break;}
-                    }
-                }
                 JSONObject result = api.requestBlocking("POST", "/v1/places/identify",
                         TeamCalls.body("text", limit(source.text,6000), "url", limit(source.url,2000),
-                                "ocr", limit(ocr,6000), "query", query, "hintAddress", hint), null);
+                                "ocr", limit(ocr,6000), "query", query, "hintAddress", address,
+                                "hintRegion", region), null);
                 SharedSource latest = repo.find(source.id);
                 if (latest != null && latest.status.equals("분석 중")) {
                     if(!query.isEmpty() && latest.analysis!=null){

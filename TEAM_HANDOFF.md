@@ -31,7 +31,7 @@
 
 | 요청 | 입력과 결과 |
 |---|---|
-| `POST /v1/places/identify` | 선택 입력 `text, url, ocr, query, hintAddress`. 응답 `state, items, queries, previewAvailable, previewText, previewImage, ocrUsed`. `choose_mention`이면 `mentions[{name,address}]` 중 하나를 고른 뒤 `query`와 `hintAddress`로 재검색한다. `matched`는 상호·주소 일치, `review`는 후보 확인, `needs_input`은 추가 입력이다. 사용자가 카드를 눌러 보관을 확정한다. |
+| `POST /v1/places/identify` | 선택 입력 `text, url, ocr, query, hintAddress, hintRegion`. 응답 `state, items, queries, previewAvailable, previewText, previewImage, ocrUsed`. `choose_mention`이면 누른 항목의 `name, address, region`을 각각 `query, hintAddress, hintRegion`으로 보낸다. `region`은 선택 사항이다. `matched`는 상호·주소 일치, `review`는 후보 확인, `needs_input`은 추가 입력이다. 사용자가 카드를 눌러 보관을 확정한다. |
 | `PUT R/schedule`, `POST R/cancel` | 방장만. `version`과 일정 변경 시 `appointmentAtMillis`를 보낸다. 취소한 방은 기존 내용 조회와 나가기를 지원한다. |
 | `PUT R/owner`, `POST R/leave` | 위임은 `version, userId`. 진행 중인 방의 방장은 위임 후 나간다. 나가기 성공 응답은 `{"left":true}`. |
 | `POST R/candidates`, `DELETE R/candidates/{id}` | 등록은 공개 장소 필드만 사용한다. 삭제는 등록자 또는 방장이 `version`과 함께 요청한다. |
@@ -48,6 +48,10 @@
 팀이 제공한 게시물에서는 5개 상호와 지번 주소가 나왔다. **꼬치주간**을 선택했을 때 네이버 응답은 **서울특별시 마포구 포은로 70-1**이었다. 앱은 네이버 업종과 좌표를 사용해 선택한 지점 한 곳을 보관한다. [검증 게시물](https://www.instagram.com/p/Df9Z60pEvQS/)
 
 ## 검증
+
+홍대 소품샵 게시물에서 **헤이데이**를 고르면 본문에서 읽은 지역을 넣어 **홍대 헤이데이**를 검색한다. 주소가 없는 경우에는 결과를 확인한 뒤 저장한다. [검증 게시물](https://www.instagram.com/p/DcukxrhCaI6/)
+
+네이버지도 앱의 장소 카드에서 **공유 → 모아밥**을 누르면 상호·주소·짧은 링크가 함께 전달된다. 링크만 받으면 네이버의 공개 장소 정보를 조회한다. 이름을 읽을 수 없으면 원본 링크를 열어 네이버지도에서 다시 공유할 수 있다. 같은 링크로 이미 확인한 장소가 이 기기의 보관함에 있으면 그 카드를 직접 연결할 수도 있다.
 
 `python3 -m unittest discover -s server`로 SQLite·인증·방·방문·식별 검사를 실행한다. 전용 PostgreSQL 테스트 DB에 001~003을 적용하고 `MOA_TEST_POSTGRES_URL`을 설정하면 같은 방·방문 시나리오를 PostgreSQL에서도 실행한다. 테스트 DB 이름은 `_test`로 끝나야 한다.
 

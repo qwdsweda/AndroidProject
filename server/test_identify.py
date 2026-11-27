@@ -71,3 +71,45 @@ class IdentificationTest(unittest.TestCase):
         self.assertEqual('matched', self.check(text + '\n서울 성동구 성수로 15'))
         self.assertEqual('matched', self.check('상호: 나무집 성수점 @tree.shop\n서울 성동구 성수로 15'))
         self.assertFalse(identify({'query':'(@only_handle)'}, self.fail)['queries'])
+
+    def test_selected_branch_address_and_region_change_search_and_order(self):
+        branches = [dict(self.SHOP, name='공방', address='서울 중구 무교로 1', lotAddress=''),
+                    dict(self.SHOP, name='공방', address='서울 중구 무교로 2', lotAddress='')]
+        result = identify({'query':'공방','hintAddress':'서울 중구 무교로 2'}, lambda _: branches)
+        self.assertEqual(['중구 공방'], result['queries'])
+        self.assertEqual([branches[1], branches[0]], result['items'])
+        self.assertEqual('review', result['state'])
+
+    def test_caption_region_scopes_selected_shop_with_broad_fallback(self):
+        caption = ('연남 합정에서 뭐 하지? on Instagram: "홍대 소품샵 모음\n'
+                   '📍헤이데이 (@hey_t_hey_)\n📍수바코 (@_subaco)"')
+        result = identify({'url':'https://www.instagram.com/p/abcdef/'}, self.fail, lambda _: (caption,''))
+        self.assertEqual(['홍대','홍대'], [m['region'] for m in result['mentions']])
+        shop = dict(self.SHOP, name='헤이데이 연남')
+        other = dict(self.SHOP, name='홍대헤이데이의원')
+        chosen = identify({'query':'헤이데이','hintRegion':'홍대'}, lambda _: [other,shop])
+        self.assertEqual(['홍대 헤이데이'], chosen['queries'])
+        self.assertEqual([shop,other], chosen['items'])
+        self.assertEqual('review', chosen['state'])
+        broad = identify({'text':'지역: 성수동\n상호: 나무집 성수점'},
+                         lambda q: [] if q.startswith('성수동') else [self.SHOP])
+        self.assertEqual(['성수동 나무집 성수점','나무집 성수점'], broad['queries'])
+        self.assertEqual('review', broad['state'])
+        mixed = identify({'text':'홍대 맛집과 성수 맛집\n📍첫 가게\n📍둘째 가게'}, self.fail)
+        self.assertTrue(all('region' not in m for m in mixed['mentions']))
+
+    def test_native_map_share_short_link_and_missing_metadata(self):
+        url = 'https://naver.me/5JqrDrVz'
+        shop = dict(self.SHOP, name='마구마구상점', address='서울특별시 마포구 동교로 266-11 2층 201호')
+        raw = '[네이버지도]\n마구마구상점\n서울 마포구 동교로 266-11 2층 201호\n' + url
+        result = identify({'text':raw}, lambda _: [shop], self.fail)
+        self.assertEqual('matched', result['state'])
+        self.assertEqual(['마포구 마구마구상점'], result['queries'])
+        canonical = 'https://m.place.naver.com/place/2006349845/home'
+        self.assertEqual(canonical, allowed('https://map.naver.com?pinType=site&pinId=2006349845'))
+        self.assertEqual(canonical, allowed('https://map.naver.com/p/entry/place/2006349845?c=15'))
+        short = identify({'text':url}, lambda _: [shop], lambda _: ('상호: 마구마구상점',''))
+        self.assertEqual('review', short['state'])
+        missing = identify({'text':url}, self.fail, lambda _: ('',''))
+        self.assertEqual('needs_input', missing['state'])
+        self.assertTrue(missing['mapLinkOnly'])

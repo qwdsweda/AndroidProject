@@ -151,4 +151,60 @@ public class HandoffFlowTest {
         assertTrue(processed.analysis.getString("ocrText").contains("포은로"));
         assertTrue(processed.analysis.getJSONArray("items").length()>0);
     }
+
+    @Test public void sameNameSecondButtonUsesItsOwnAddress() throws Exception {
+        Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("liveShare")));
+        SourceRepository repo = new SourceRepository(ctx);
+        SharedSource source = repo.create("");
+        source.analysis = body("state","choose_mention","mentions",new JSONArray()
+                .put(body("name","마구마구상점","address","서울 중구 무교로 1"))
+                .put(body("name","마구마구상점","address","서울 마포구 동교로 266-11")));
+        repo.save(source);
+        Activity activity = open(new Intent(ctx,ShareReceiveActivity.class).putExtra("source_id",source.id));
+        try {
+            tap("마구마구상점\n서울 마포구");
+            tap("마구마구상점\n서울특별시 마포구");
+            SharedSource saved = repo.find(source.id);
+            assertEquals("동교로 266-11",saved.analysis.getJSONArray("addressEvidence").getString(0));
+            assertEquals("마포구 마구마구상점",saved.analysis.getJSONArray("queries").getString(0));
+        } finally { finish(activity); }
+    }
+
+    @Test public void instagramRegionReachesSearchAndArchive() throws Exception {
+        Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("liveShare")));
+        SourceRepository repo = new SourceRepository(ctx);
+        SharedSource source = repo.create("https://www.instagram.com/p/DcukxrhCaI6/");
+        Activity activity = open(new Intent(ctx,ShareReceiveActivity.class).putExtra("source_id", source.id));
+        try {
+            tap("공유 자료에서 장소 찾기"); tap("헤이데이\n"); tap("헤이데이 연남\n서울특별시 마포구");
+            SharedSource saved = repo.find(source.id);
+            assertEquals("홍대 헤이데이", saved.analysis.getJSONArray("queries").getString(0));
+            assertTrue(new PlaceRepository(ctx).find(saved.placeId).address.contains("동교로46길 23"));
+        } finally { finish(activity); }
+    }
+
+    @Test public void mapShareAndSameShortLinkReachOneArchiveCard() throws Exception {
+        Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("liveShare")));
+        String url = "https://naver.me/5JqrDrVz";
+        String shared = "[네이버지도]\n마구마구상점\n서울 마포구 동교로 266-11 2층 201호\n" + url;
+        SourceRepository sources = new SourceRepository(ctx);
+        Activity activity = open(new Intent(Intent.ACTION_SEND).setClass(ctx,ShareReceiveActivity.class)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT,shared));
+        String placeId;
+        try {
+            tap("공유 자료에서 장소 찾기"); tap("마구마구상점\n서울특별시 마포구");
+            SharedSource saved = sources.all().get(0);
+            assertEquals(url, saved.url); assertEquals("식별 완료", saved.status);
+            placeId = saved.placeId;
+            Place place = new PlaceRepository(ctx).find(placeId);
+            assertTrue(place.hasCoordinates()); assertTrue(place.address.contains("동교로 266-11"));
+        } finally { finish(activity); }
+        Activity link = open(new Intent(Intent.ACTION_SEND).setClass(ctx,ShareReceiveActivity.class)
+                .setType("text/plain").putExtra(Intent.EXTRA_TEXT,url));
+        try {
+            tap("이 링크로 저장한 장소 연결");
+            SharedSource saved = sources.all().get(0);
+            assertEquals(url, saved.text); assertEquals(placeId, saved.placeId);
+        } finally { finish(link); }
+    }
 }

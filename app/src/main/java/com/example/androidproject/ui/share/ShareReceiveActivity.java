@@ -120,18 +120,24 @@ public class ShareReceiveActivity extends FormActivity {
             if(state.equals("choose_mention")) text("여러 가게가 있어요. 저장할 가게를 골라 주세요.");
             else if(state.equals("matched")) text("상호와 주소가 일치해요. 아래 장소를 눌러 저장해 주세요.");
             else if(state.equals("review")) text("네이버 검색 결과예요. 지점명과 주소를 확인해 주세요.");
+            else if(result.optBoolean("mapLinkOnly"))
+                text("지도 링크에서 가게 이름을 읽지 못했어요. 원본 링크를 열어 네이버지도에서 ‘공유 → 모아밥’을 누르면 상호와 주소가 함께 전달돼요.");
             else text("가게를 특정하지 못했어요. 상호나 주소를 입력하거나 캡처를 추가해 주세요.");
             org.json.JSONArray mentions=result.optJSONArray("mentions"), items=result.optJSONArray("items");
             if(!result.optString("previewText").isEmpty() || !result.optString("ocrText").isEmpty())
                 evidenceButton(result);
             if(!result.optString("previewImage").isEmpty())
                 button("공개 미리보기 사진에서 글자 읽기",android.view.View.generateViewId(),v->{
-                    try{SourceAnalysis.start(this,source,"",true);render();}catch(Exception e){error(e);}
+                    try{SourceAnalysis.start(this,source,"","","",true);render();}catch(Exception e){error(e);}
                 });
             if(state.equals("choose_mention") && mentions!=null) for(int i=0;i<mentions.length();i++) {
                 org.json.JSONObject item=mentions.optJSONObject(i);
                 button(item.optString("name")+"\n"+item.optString("address"), android.view.View.generateViewId(),
-                        v->analyze(source,item.optString("name")));
+                        v->{try{
+                            SourceAnalysis.start(this,source,item.optString("name"),item.optString("address"),
+                                    item.optString("region"),false);
+                            render();
+                        }catch(Exception e){error(e);}});
             }
             if(items!=null) for(int i=0;i<items.length();i++) {
                 org.json.JSONObject item=items.optJSONObject(i);
@@ -143,6 +149,16 @@ public class ShareReceiveActivity extends FormActivity {
                     } catch(Exception e){error(e);}
                 });
             }
+        }
+        if(source.text.trim().equals(source.url) && !source.url.isEmpty()){
+            SourceRepository sources = new SourceRepository(this);
+            String id = sources.previousMapPlace(source);
+            Place saved = id.isEmpty() ? null : new PlaceRepository(this).find(id);
+            if(saved != null) button("이 링크로 저장한 장소 연결\n"+saved.name+"\n"+saved.address,
+                    android.view.View.generateViewId(),v->{
+                        try{source.placeId=saved.id;source.status="식별 완료";sources.save(source);render();}
+                        catch(Exception e){error(e);}
+                    });
         }
         button(result==null?"공유 자료에서 장소 찾기":"원본으로 다시 찾기",android.view.View.generateViewId(),v->analyze(source,""));
         EditText query=field("상호 또는 주소로 다시 찾기","",android.view.View.generateViewId());
