@@ -11,6 +11,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.widget.NestedScrollView;
 import com.example.androidproject.BuildConfig;
 import com.example.androidproject.R;
 import com.example.androidproject.common.InsetsHelper;
@@ -22,6 +23,7 @@ import com.example.androidproject.data.PlaceSearchResult;
 import com.example.androidproject.ui.archive.ArchiveActivity;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.naver.maps.geometry.LatLng;
 import com.naver.maps.map.CameraUpdate;
 import com.naver.maps.map.MapFragment;
@@ -43,10 +45,14 @@ public class PlaceMapActivity extends AppCompatActivity {
     private TextView mapStatus;
     private LinearLayout panel;
     private NaverMap map;
+    private MapControls mapControls;
     private final Marker selectionMarker=new Marker();
     private PlaceSearchResult selected;
     private LatLng tapped;
     private NaverMapSdk.OnAuthFailedListener authListener;
+    private NestedScrollView sheet;
+    private BottomSheetBehavior<NestedScrollView> sheetBehavior;
+    private int overlayTop = -1, overlayBottom = -1;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -55,6 +61,20 @@ public class PlaceMapActivity extends AppCompatActivity {
         ((MaterialToolbar)findViewById(R.id.place_map_toolbar)).setNavigationOnClickListener(v->finish());
         panel=findViewById(R.id.place_map_panel); query=findViewById(R.id.place_map_query);
         mapStatus=findViewById(R.id.place_map_auth);
+        sheet=findViewById(R.id.place_map_sheet);
+        sheetBehavior=BottomSheetBehavior.from(sheet);
+        sheetBehavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
+            @Override public void onStateChanged(View view, int state) {
+                ((TextView)findViewById(R.id.place_map_sheet_toggle)).setText(state==BottomSheetBehavior.STATE_COLLAPSED?"펼치기":"접기");
+                updateMapViewport();
+            }
+            @Override public void onSlide(View view, float offset) { updateMapViewport(); }
+        });
+        findViewById(R.id.place_map_sheet_toggle).setOnClickListener(v->sheetBehavior.setState(
+                sheetBehavior.getState()==BottomSheetBehavior.STATE_COLLAPSED
+                        ?BottomSheetBehavior.STATE_HALF_EXPANDED:BottomSheetBehavior.STATE_COLLAPSED));
+        findViewById(R.id.place_map_controls).addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateMapViewport());
+        sheet.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateMapViewport());
         findViewById(R.id.place_map_search).setOnClickListener(v->search(false));
         query.setOnEditorActionListener((v,id,event)->{
             if(id==EditorInfo.IME_ACTION_SEARCH){search(false);return true;}return false;
@@ -79,15 +99,18 @@ public class PlaceMapActivity extends AppCompatActivity {
                 fragment=MapFragment.newInstance();
                 getSupportFragmentManager().beginTransaction().add(R.id.place_map_container,fragment).commitNow();
             }
+            mapControls=new MapControls(this,findViewById(R.id.place_map_controls));
             fragment.getMapAsync(naverMap->{
                 if(isDestroyed() || isFinishing()) return;
                 map=naverMap;
+                mapControls.attach(map);
+                updateMapViewport();
                 if(state==null) map.moveCamera(CameraUpdate.scrollAndZoomTo(new LatLng(37.5665,126.9780),15));
                 map.setOnSymbolClickListener(symbol->{
                     tapped=symbol.getPosition();
                     String name=symbol.getCaption().trim();
                     if(name.isEmpty()) {
-                        cancelSearch(); panel.removeAllViews();
+                        cancelSearch(); preparePanel(156,BottomSheetBehavior.STATE_COLLAPSED);
                         message("이 아이콘에는 이름이 없어요. 검색창에 가게 이름을 입력해 주세요.",16);
                     } else { query.setText(name); search(true); }
                     return true;
@@ -96,6 +119,31 @@ public class PlaceMapActivity extends AppCompatActivity {
             });
         }
         if(state!=null && selected==null && !query.getText().toString().trim().isEmpty()) search(tapped!=null);
+        if(state!=null) sheet.post(()->sheetBehavior.setState(state.getInt("sheet_state",BottomSheetBehavior.STATE_COLLAPSED)));
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        if (mapControls != null && mapControls.onRequestPermissionsResult(requestCode, permissions, results)) return;
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+    }
+
+    private void preparePanel(int peek, int state) {
+        panel.removeAllViews(); sheet.scrollTo(0,0);
+        sheetBehavior.setPeekHeight(Ui.dp(this,peek));
+        sheetBehavior.setState(state);
+        sheet.post(this::updateMapViewport);
+    }
+
+    private void updateMapViewport() {
+        View controls=findViewById(R.id.place_map_controls);
+        View root=findViewById(R.id.place_map_root);
+        int offset=Math.min(Math.max(0,root.getHeight()-Ui.dp(this,80)),controls.getBottom()+Ui.dp(this,80));
+        sheetBehavior.setExpandedOffset(offset);
+        int[] inset=MapOverlayInsets.measure(findViewById(R.id.place_map_container),controls,sheet);
+        if(map!=null && (overlayTop!=inset[0] || overlayBottom!=inset[1])) {
+            overlayTop=inset[0]; overlayBottom=inset[1];
+            map.setContentPadding(0,overlayTop,0,overlayBottom);
+        }
     }
 
     private void cancelSearch() {
@@ -108,7 +156,7 @@ public class PlaceMapActivity extends AppCompatActivity {
         if(!fromSymbol) tapped=null;
         cancelSearch(); final int version=requestVersion;
         final LatLng reference=tapped;
-        panel.removeAllViews(); message("점포 정보를 찾고 있어요…",18);
+        preparePanel(132,BottomSheetBehavior.STATE_COLLAPSED); message("점포 정보를 찾고 있어요…",18);
         ((InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(query.getWindowToken(),0);
         pending=worker.submit(()->{
             try {
@@ -121,7 +169,7 @@ public class PlaceMapActivity extends AppCompatActivity {
             } catch(Exception e) {
                 runOnUiThread(()->{
                     if(!active(version))return;
-                    panel.removeAllViews();
+                    preparePanel(188,BottomSheetBehavior.STATE_COLLAPSED);
                     String explanation=e instanceof java.io.IOException ? e.getMessage() : "검색 결과를 읽지 못했어요.";
                     if(e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException || e instanceof java.net.UnknownHostException)
                         explanation="검색 서비스에 연결하지 못했어요. 인터넷과 검색 서버 실행 상태를 확인해 주세요.";
@@ -133,7 +181,7 @@ public class PlaceMapActivity extends AppCompatActivity {
     }
     private boolean active(int version) {return version==requestVersion && !isDestroyed() && !isFinishing();}
     private void showResults(List<PlaceSearchResult> results,LatLng reference) {
-        panel.removeAllViews();
+        preparePanel(156,BottomSheetBehavior.STATE_HALF_EXPANDED);
         if(results.isEmpty()) {
             message("일치하는 점포를 찾지 못했어요",20);
             message("검색창에 동네나 지점명을 함께 입력해 보세요. 예: 성수동 카페 이름",14);return;
@@ -146,7 +194,7 @@ public class PlaceMapActivity extends AppCompatActivity {
         }
     }
     private void showPlace(PlaceSearchResult place) {
-        selected=place; panel.removeAllViews();
+        selected=place; preparePanel(252,BottomSheetBehavior.STATE_COLLAPSED);
         message(place.name,22); message(place.address,15); message(place.category,14);
         if(tapped!=null && place.distanceTo(tapped.latitude,tapped.longitude)>500)
             message("누른 위치와 500m 이상 떨어져 있어요. 원하는 지점인지 주소를 확인해 주세요.",14);
@@ -183,6 +231,9 @@ public class PlaceMapActivity extends AppCompatActivity {
         panel.addView(button,params);
     }
     @Override protected void onSaveInstanceState(Bundle state) {
+        int sheetState=sheetBehavior.getState();
+        state.putInt("sheet_state",sheetState==BottomSheetBehavior.STATE_DRAGGING || sheetState==BottomSheetBehavior.STATE_SETTLING
+                ?BottomSheetBehavior.STATE_COLLAPSED:sheetState);
         state.putString("query",query.getText().toString());
         if(tapped!=null){state.putDouble("tapLat",tapped.latitude);state.putDouble("tapLng",tapped.longitude);}
         try {if(selected!=null)state.putString("selected",selected.toJson().toString());}catch(Exception ignored){}

@@ -38,7 +38,7 @@
             android:lineSpacingExtra="2dp"
             android:text="친구들과\n갈 곳 정하기"
             android:textColor="@color/gray_900"
-            android:textSize="28sp"
+            android:textSize="30sp"
             android:textStyle="bold" />
 
         <TextView

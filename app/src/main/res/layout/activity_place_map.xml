@@ -1,68 +1,38 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/place_map_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/white">
-    <com.google.android.material.appbar.MaterialToolbar
-        android:id="@+id/place_map_toolbar"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
-        app:title="지도에서 장소 찾기"
-        app:navigationIcon="@drawable/ic_arrow_back"
-        app:navigationContentDescription="뒤로" />
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center_vertical"
-        android:paddingHorizontal="16dp">
-        <EditText
-            android:id="@+id/place_map_query"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:hint="지역 또는 가게 이름"
-            android:singleLine="true"
-            android:inputType="text"
-            android:imeOptions="actionSearch"
-            android:maxLength="100" android:minHeight="48dp" />
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/place_map_search"
-            style="@style/Widget.App.Button.Secondary"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="검색"
-            android:layout_marginStart="8dp" />
+﻿<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/place_map_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/gray_25">
+    <androidx.fragment.app.FragmentContainerView android:id="@+id/place_map_container"
+        android:layout_width="match_parent" android:layout_height="match_parent" />
+    <include layout="@layout/view_map_controls" />
+    <LinearLayout android:id="@+id/place_map_controls" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_margin="12dp" android:orientation="vertical" android:background="@drawable/bg_card" android:elevation="6dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingEnd="8dp">
+            <com.google.android.material.appbar.MaterialToolbar android:id="@+id/place_map_toolbar"
+                android:layout_width="52dp" android:layout_height="56dp" android:background="@android:color/transparent"
+                app:contentInsetStart="0dp" app:contentInsetEnd="0dp" app:navigationIcon="@drawable/ic_arrow_back" app:navigationContentDescription="뒤로" />
+            <EditText android:id="@+id/place_map_query" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:hint="지역 또는 가게 이름" android:singleLine="true"
+                android:inputType="text" android:imeOptions="actionSearch" android:maxLength="100" android:minHeight="48dp" android:textSize="14sp" />
+            <com.google.android.material.button.MaterialButton android:id="@+id/place_map_search"
+                style="@style/Widget.App.Button.Text" android:layout_width="wrap_content" android:layout_height="48dp"
+                android:minWidth="0dp" android:paddingHorizontal="12dp" android:text="검색" />
+        </LinearLayout>
+        <TextView android:id="@+id/place_map_auth" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:paddingHorizontal="16dp" android:paddingBottom="12dp" android:accessibilityLiveRegion="polite"
+            android:text="지도의 가게 이름이나 아이콘을 눌러 주세요." android:textSize="12sp" android:textColor="@color/gray_700" />
     </LinearLayout>
-    <TextView
-        android:id="@+id/place_map_auth"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingHorizontal="16dp"
-        android:paddingVertical="8dp"
-        android:accessibilityLiveRegion="polite"
-        android:text="지도의 가게 이름이나 아이콘을 눌러 주세요."
-        android:textColor="@color/gray_700" />
-    <androidx.fragment.app.FragmentContainerView
-        android:id="@+id/place_map_container"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1.2" />
-    <!-- Separate panel keeps the map logo and attribution visible. -->
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true"
-        android:background="@color/gray_25">
-        <LinearLayout
-            android:id="@+id/place_map_panel"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="20dp" />
-    </ScrollView>
-</LinearLayout>
+    <androidx.core.widget.NestedScrollView android:id="@+id/place_map_sheet" android:layout_width="match_parent"
+        android:layout_height="match_parent" android:background="@drawable/bg_sheet_top" android:elevation="8dp"
+        android:fillViewport="false" android:clipToOutline="true"
+        app:layout_behavior="com.google.android.material.bottomsheet.BottomSheetBehavior"
+        app:behavior_peekHeight="108dp" app:behavior_hideable="false" app:behavior_fitToContents="false"
+        app:behavior_halfExpandedRatio="0.55">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <com.google.android.material.button.MaterialButton android:id="@+id/place_map_sheet_toggle"
+                style="@style/Widget.App.Button.Text" android:layout_width="match_parent" android:layout_height="48dp" android:text="펼치기" />
+            <LinearLayout android:id="@+id/place_map_panel" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:orientation="vertical" android:paddingHorizontal="20dp" android:paddingBottom="24dp" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

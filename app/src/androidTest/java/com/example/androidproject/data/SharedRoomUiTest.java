@@ -68,6 +68,7 @@ public final class SharedRoomUiTest {
             String root="/v1/rooms/"+joined.getString("id");
             assertEquals(room.getIntent().getStringExtra("room_id"),joined.getString("id"));
             awaitView(R.id.room_member_count,"2명",true);
+            click(R.id.tab_messages);
             type(R.id.room_message_input,"UI에서 보낸 의견");click(R.id.room_message_send);
             boolean received=false;
             for(int i=0;i<30;i++){JSONObject snap=peer.requestBlocking("GET",root,null,null);

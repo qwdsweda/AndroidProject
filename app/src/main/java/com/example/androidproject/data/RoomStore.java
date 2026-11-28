@@ -176,7 +176,7 @@ public final class RoomStore {
 
     /** Reusable local preview for checking room screens while the team server is unavailable. */
     public synchronized Room previewRoom() {
-        String name = "화면 확인용 더미 약속";
+        String name = "로컬 테스트 방";
         for (Room room : rooms) if (room.name.equals(name)) return room;
         Calendar date = Calendar.getInstance();
         date.add(Calendar.DAY_OF_MONTH, 1);

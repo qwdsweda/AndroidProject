@@ -38,12 +38,18 @@ import java.util.List;
  * 메뉴 슬라이드바와 보관함 이동은 이송은 담당 그대로다.
  */
 public class MainActivity extends AppCompatActivity implements MenuDrawerController.Listener {
+    /** 보관함 하단 탭의 '마이'에서 돌아올 때 메뉴를 열어 준다 */
+    public static final String EXTRA_OPEN_MENU = "open_menu";
     private MenuDrawerController menu;
     private TextView nicknameView;
     private RecyclerView list;
     private final RoomAdapter adapter = new RoomAdapter();
     private boolean previewEmptyRooms;
     private TeamLobby team;
+    private VisitPrompt visitPrompt;
+    /** 홈 목록: 기본은 다가오는 약속만, '전체보기'를 누르면 지난 약속까지 */
+    private boolean showAllRooms;
+    private final PlaceCardAdapter places = new PlaceCardAdapter();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,11 +88,25 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
             });
         }
 
-        findViewById(R.id.main_find_places).setOnClickListener(v -> startActivity(new Intent(this,
-                com.example.androidproject.ui.map.PlaceMapActivity.class)));
-        findViewById(R.id.main_open_archive).setOnClickListener(v -> startActivity(new Intent(this, ArchiveActivity.class)));
-        findViewById(R.id.nav_rooms).setOnClickListener(v -> list.smoothScrollToPosition(0));
+        findViewById(R.id.main_open_archive).setOnClickListener(v -> openArchiveTab());
+        findViewById(R.id.nav_rooms).setOnClickListener(v -> ((androidx.core.widget.NestedScrollView) findViewById(R.id.home_scroll)).smoothScrollTo(0, 0));
         findViewById(R.id.main_create).setOnClickListener(v -> createRoom());
+        findViewById(R.id.main_collect).setOnClickListener(v -> collectPlaces());
+        findViewById(R.id.nav_my).setOnClickListener(v -> menu.open());
+        findViewById(R.id.main_archive_more).setOnClickListener(v -> openArchiveTab());
+        findViewById(R.id.main_rooms_all).setOnClickListener(v -> {
+            showAllRooms = !showAllRooms;
+            ((TextView) findViewById(R.id.main_rooms_all)).setText(showAllRooms ? "접기" : "전체보기 ›");
+            ((TextView) findViewById(R.id.main_rooms_title)).setText(showAllRooms ? "모든 약속" : "다가오는 약속");
+            refreshRooms();
+        });
+        RecyclerView archive = findViewById(R.id.main_archive_list);
+        archive.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+        archive.setAdapter(places);
+        if (team == null) {
+            visitPrompt = new VisitPrompt(this, findViewById(R.id.main_content));
+            visitPrompt.onChange = this::renderBanner;
+        }
         findViewById(R.id.main_join).setOnClickListener(v -> joinRoom());
     }
 
@@ -95,7 +115,96 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         super.onResume();
         showNickname(new UserPrefs(this).getNickname());
         menu.refreshNickname();
+        showLocalPreview();
         refreshRooms();
+        renderArchive();
+        renderCollectBadge();
+        // 약속 날이 지난 확정 방: 자동 보관 설정이면 바로 처리, 아니면 배너로 묻는다 (기기 안의 방만)
+        if (visitPrompt != null) visitPrompt.check();
+        renderBanner();
+    }
+
+    // ---------- 배너: 다녀온 약속 기록 > 사용법 ----------
+    private void renderBanner() {
+        TextView eyebrow = findViewById(R.id.main_banner_eyebrow), title = findViewById(R.id.main_banner_title),
+                sub = findViewById(R.id.main_banner_sub);
+        android.widget.ImageView icon = findViewById(R.id.main_banner_icon);
+        View banner = findViewById(R.id.main_banner);
+        RoomStore.Room visited = visitPrompt == null ? null : visitPrompt.pending();
+        if (visited != null) {
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(visited.appointmentAtMillis);
+            eyebrow.setText((c.get(java.util.Calendar.MONTH) + 1) + "월 " + c.get(java.util.Calendar.DAY_OF_MONTH) + "일 " + visited.name);
+            title.setText("다녀왔어요?");
+            sub.setText("코스 장소를 보관함에 남겨 둘게요");
+            icon.setImageResource(R.drawable.ic_check);
+            banner.setOnClickListener(v -> visitPrompt.ask(visited));
+        } else {
+            eyebrow.setText("장소 모으는 법");
+            title.setText("인스타·네이버에서 본 곳");
+            sub.setText("공유 버튼 → 모아밥으로 바로 모아요");
+            icon.setImageResource(R.drawable.ic_link2);
+            banner.setOnClickListener(v -> startActivity(new Intent(this, com.example.androidproject.ui.share.ShareReceiveActivity.class)));
+        }
+        banner.setContentDescription(eyebrow.getText() + ", " + title.getText() + " " + sub.getText());
+    }
+
+    // ---------- 장소 모으기 ----------
+    private int pendingSources() {
+        int n = 0;
+        try {
+            for (com.example.androidproject.data.SharedSource s : new com.example.androidproject.data.SourceRepository(this).all())
+                if (s.placeId.isEmpty() || "저장 실패".equals(s.status)) n++;
+        } catch (Exception ignored) { /* 배지만 숨긴다 */ }
+        return n;
+    }
+
+    private void renderCollectBadge() {
+        int n = pendingSources();
+        TextView badge = findViewById(R.id.main_collect_badge);
+        badge.setText(String.valueOf(n));
+        badge.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+        findViewById(R.id.main_collect).setContentDescription(n > 0 ? "장소 모으기, 확인할 장소 " + n + "곳" : "장소 모으기");
+    }
+
+    private void collectPlaces() {
+        int n = pendingSources();
+        List<String> labels = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        if (n > 0) { labels.add("확인할 장소 " + n + "곳"); actions.add(() -> startActivity(new Intent(this, com.example.androidproject.ui.share.PendingSourcesActivity.class))); }
+        labels.add("링크·글 붙여 넣기 / 캡처 고르기"); actions.add(() -> startActivity(new Intent(this, com.example.androidproject.ui.share.ShareReceiveActivity.class)));
+        labels.add("지도에서 찾기"); actions.add(() -> startActivity(new Intent(this, com.example.androidproject.ui.map.PlaceMapActivity.class)));
+        new MaterialAlertDialogBuilder(this).setTitle("장소 모으기")
+                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
+                .setNegativeButton("닫기", null).show();
+    }
+
+    // ---------- 내 보관함 ----------
+    private void openArchiveTab() {
+        startActivity(new Intent(this, ArchiveActivity.class).putExtra(ArchiveActivity.EXTRA_FROM_TAB, true));
+        overridePendingTransition(0, 0);
+    }
+
+    private void renderArchive() {
+        List<com.example.androidproject.data.Place> all;
+        try { all = new com.example.androidproject.data.PlaceRepository(this).getMyPlaces(); }
+        catch (Exception e) { all = new ArrayList<>(); }
+        List<com.example.androidproject.data.Place> recent = new ArrayList<>(all);
+        java.util.Collections.sort(recent, (a, b) -> Long.compare(b.savedAt, a.savedAt));
+        if (recent.size() > 8) recent = new ArrayList<>(recent.subList(0, 8));
+        places.submit(recent);
+        TextView count = findViewById(R.id.main_archive_count);
+        android.text.SpannableString text = new android.text.SpannableString("내 보관함 " + all.size() + "곳");
+        text.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.blue_600)), "내 보관함 ".length(), text.length(), 0);
+        count.setText(text);
+        ((TextView) findViewById(R.id.main_archive_hint)).setText(all.isEmpty()
+                ? "아직 모은 장소가 없어요. 장소 모으기로 시작해 보세요" : "약속방 후보로 바로 넣을 수 있어요");
+        findViewById(R.id.main_archive_list).setVisibility(all.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent.getBooleanExtra(EXTRA_OPEN_MENU, false)) menu.open();
     }
 
     @Override protected void onSaveInstanceState(@NonNull Bundle out) {
@@ -103,16 +212,55 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         super.onSaveInstanceState(out);
     }
 
+    private void showLocalPreview() {
+        View card = findViewById(R.id.main_local_room);
+        card.setVisibility(com.example.androidproject.BuildConfig.DEBUG && team != null ? View.VISIBLE : View.GONE);
+        if (card.getVisibility() != View.VISIBLE) return;
+        RoomStore.Room preview = RoomStore.get().previewRoom();
+        ((TextView) card.findViewById(R.id.room_name)).setText(preview.name);
+        ((TextView) card.findViewById(R.id.room_status)).setText("로컬");
+        ((TextView) card.findViewById(R.id.room_meta)).setText("로컬 · 후보 " + preview.candidates.size()
+                + "곳 · 일정 " + preview.course.size() + "곳 · 서버 연결 없이 사용");
+        card.findViewById(R.id.room_members).setVisibility(View.GONE);
+        Ui.bindDateBadge(card, preview.appointmentAtMillis, "확정".equals(preview.status));
+        card.setOnClickListener(v -> startActivity(new Intent(this, RoomActivity.class)
+                .putExtra(RoomActivity.EXTRA_ROOM, preview.id).putExtra(RoomActivity.EXTRA_TAB, 0)));
+    }
+
     private void refreshRooms() {
         if (team != null) { team.refresh(); return; }
-        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : RoomStore.get().rooms();
+        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : homeRooms(RoomStore.get().rooms());
         adapter.submit(rooms);
+        ((TextView) findViewById(R.id.main_rooms_state_title)).setText(showAllRooms ? "아직 약속방이 없어요." : "다가오는 약속이 없어요.");
+        findViewById(R.id.main_rooms_state).setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);
         findViewById(R.id.main_rooms_empty).setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);
         list.setVisibility(rooms.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     private void showNickname(String nickname) {
-        nicknameView.setText(nickname + "님, 친구들과 갈 곳을 정해요");
+        nicknameView.setText(nickname + "님,");
+    }
+
+    /** 다가오는 약속은 가까운 날짜 순. 전체보기면 그 뒤에 지난 약속을 최근 순으로 */
+    private List<RoomStore.Room> homeRooms(List<RoomStore.Room> all) {
+        List<RoomStore.Room> upcoming = new ArrayList<>(), past = new ArrayList<>();
+        for (RoomStore.Room r : all) (r.appointmentAtMillis <= 0 || Ui.daysFromToday(r.appointmentAtMillis) >= 0 ? upcoming : past).add(r);
+        java.util.Collections.sort(upcoming, (a, b) -> Long.compare(a.appointmentAtMillis, b.appointmentAtMillis));
+        java.util.Collections.sort(past, (a, b) -> Long.compare(b.appointmentAtMillis, a.appointmentAtMillis));
+        if (showAllRooms) upcoming.addAll(past);
+        return upcoming;
+    }
+
+    /** 내가 지금 해야 할 일 (없으면 null): 재투표, 후보 넣기, 투표 */
+    static String myAction(RoomStore.Room r) {
+        if ("확정".equals(r.status)) return null;
+        if (r.inRevote()) {
+            for (RoomStore.Candidate c : r.candidates) if (r.inRevote(c) && c.revoters.contains("나")) return null;
+            return "재투표해 주세요";
+        }
+        if (r.candidates.isEmpty()) return "후보를 넣어 주세요";
+        for (RoomStore.Candidate c : r.candidates) if (c.voters.contains("나")) return null;
+        return "투표해 주세요";
     }
 
     private EditText dialogInput(String hint, String value) {
@@ -171,7 +319,12 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         startActivity(new Intent(this, RoomActivity.class).putExtra(RoomActivity.EXTRA_ROOM, room.id));
     }
 
-    @Override public void onMyRoomsSelected() { list.smoothScrollToPosition(0); }
+    private void scrollToRooms() {
+        androidx.core.widget.NestedScrollView scroll = findViewById(R.id.home_scroll);
+        scroll.smoothScrollTo(0, Math.max(0, list.getTop() - Ui.dp(this, 48)));
+    }
+
+    @Override public void onMyRoomsSelected() { scrollToRooms(); }
 
     @Override public void onNicknameChanged(String nickname) {
         showNickname(nickname);
@@ -193,28 +346,67 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         @Override public void onBindViewHolder(@NonNull Holder h, int position) {
             RoomStore.Room r = items.get(position);
             h.name.setText(r.name);
-            h.status.setText(r.status);
-            boolean done = "확정".equals(r.status);
-            h.status.setBackgroundResource(done ? R.drawable.bg_pill_gray : R.drawable.bg_pill_blue);
-            h.status.setTextColor(getColor(done ? R.color.gray_700 : R.color.blue_600));
-            String count = done ? r.course.size() + "곳 확정" : "후보 " + r.candidates.size() + "곳";
-            h.meta.setText(r.date + "\n" + r.members.size() + "명 참여 · " + count);
-            Ui.fillStack(h.members, r.members, 26, 4);
+            java.util.Calendar c = java.util.Calendar.getInstance();
+            c.setTimeInMillis(r.appointmentAtMillis);
+            String time = r.appointmentAtMillis > 0
+                    ? com.example.androidproject.common.AppPickers.formatKorean(c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE)) : "시간 미정";
+            h.meta.setText(time + " · " + Ui.people(r.members, new UserPrefs(MainActivity.this).getNickname()));
+            Ui.bindDateBadge(h.itemView, r.appointmentAtMillis, "확정".equals(r.status));
+            boolean upcoming = r.appointmentAtMillis > 0 && Ui.daysFromToday(r.appointmentAtMillis) >= 0;
+            Ui.highlightDday(h.itemView, position == 0 && upcoming);
+            String action = upcoming ? myAction(r) : null;
+            h.action.setText(action == null ? "" : action);
+            h.action.setVisibility(action == null ? View.GONE : View.VISIBLE);
+            h.divider.setVisibility(position == getItemCount() - 1 ? View.INVISIBLE : View.VISIBLE);
             h.itemView.setOnClickListener(v -> openRoom(r));
-            h.itemView.setContentDescription(r.name + ", " + r.status + ", " + h.meta.getText());
+            h.itemView.setContentDescription(r.name + ", " + r.date + ", " + Ui.ddayText(r.appointmentAtMillis)
+                    + (action == null ? "" : ", " + action));
         }
 
         @Override public int getItemCount() { return items.size(); }
 
         class Holder extends RecyclerView.ViewHolder {
-            final TextView name, status, meta;
-            final LinearLayout members;
+            final TextView name, meta, action;
+            final View divider;
             Holder(View v) {
                 super(v);
                 name = v.findViewById(R.id.room_name);
-                status = v.findViewById(R.id.room_status);
                 meta = v.findViewById(R.id.room_meta);
-                members = v.findViewById(R.id.room_members);
+                action = v.findViewById(R.id.room_action);
+                divider = v.findViewById(R.id.room_divider);
+            }
+        }
+    }
+    /** 홈 '내 보관함' 가로 카드 */
+    private class PlaceCardAdapter extends RecyclerView.Adapter<PlaceCardAdapter.Card> {
+        private final List<com.example.androidproject.data.Place> items = new ArrayList<>();
+        void submit(List<com.example.androidproject.data.Place> list) { items.clear(); items.addAll(list); notifyDataSetChanged(); }
+        @NonNull @Override public Card onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            return new Card(LayoutInflater.from(parent.getContext()).inflate(R.layout.item_home_place, parent, false));
+        }
+        @Override public void onBindViewHolder(@NonNull Card h, int position) {
+            com.example.androidproject.data.Place p = items.get(position);
+            h.name.setText(p.displayName());
+            String area = p.region == null || p.region.isEmpty() ? p.address : p.region;
+            h.meta.setText((area == null || area.isEmpty() ? "" : area + " · ") + p.category);
+            h.top.getBackground().mutate().setTint(getColor(Ui.categoryBg(p.category)));
+            h.icon.setImageResource(Ui.categoryIcon(p.category));
+            h.icon.setImageTintList(android.content.res.ColorStateList.valueOf(getColor(Ui.categoryFg(p.category))));
+            boolean want = p.wantToGo;
+            h.status.setText(want ? "가고 싶은 곳" : p.visited ? "다녀온 곳" : "");
+            h.status.setTextColor(getColor(want ? R.color.blue_600 : R.color.text_faint));
+            h.itemView.setOnClickListener(v -> startActivity(new Intent(MainActivity.this,
+                    com.example.androidproject.ui.place.PlaceDetailActivity.class).putExtra("place_id", p.id)));
+            h.itemView.setContentDescription(p.displayName() + ", " + h.meta.getText() + ", " + h.status.getText());
+        }
+        @Override public int getItemCount() { return items.size(); }
+        class Card extends RecyclerView.ViewHolder {
+            final TextView name, meta, status; final View top; final android.widget.ImageView icon;
+            Card(View v) {
+                super(v);
+                name = v.findViewById(R.id.home_place_name); meta = v.findViewById(R.id.home_place_meta);
+                status = v.findViewById(R.id.home_place_status); top = v.findViewById(R.id.home_place_top);
+                icon = v.findViewById(R.id.home_place_icon);
             }
         }
     }

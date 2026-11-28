@@ -15,7 +15,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingStart="@dimen/space_6"
-        android:paddingTop="@dimen/space_6"
+        android:paddingTop="40dp"
         android:paddingEnd="@dimen/space_6"
         android:paddingBottom="@dimen/space_5">
 
@@ -41,8 +41,10 @@
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/gray_100" />
 
-    <TextView android:id="@+id/menu_archive" style="@style/AppMenuItem" android:text="@string/menu_archive" />
-    <TextView android:id="@+id/menu_rooms" style="@style/AppMenuItem" android:text="@string/menu_rooms" />
+    <TextView android:id="@+id/menu_archive" style="@style/AppMenuItem" android:text="@string/menu_archive"
+        android:drawableStart="@drawable/ic_book" android:drawablePadding="16dp" android:drawableTint="@color/blue_600" />
+    <TextView android:id="@+id/menu_rooms" style="@style/AppMenuItem" android:text="@string/menu_rooms"
+        android:drawableStart="@drawable/ic_cal" android:drawablePadding="16dp" android:drawableTint="@color/blue_600" />
     <TextView android:id="@+id/menu_edit_nickname" style="@style/AppMenuItem" android:text="@string/menu_edit_nickname" />
     <TextView android:id="@+id/menu_visit_setting" style="@style/AppMenuItem" android:text="@string/menu_visit_setting" />
 </LinearLayout>

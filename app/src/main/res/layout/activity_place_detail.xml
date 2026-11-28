@@ -1,16 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- 장소 상세 (트리플식): 위에 지도, 아래 업종·이름·주소, 상태 알약, 정보 표, 메모, 원본 목록 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/place_detail_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/gray_25"
+    android:background="@color/white"
     android:orientation="vertical">
 
     <com.google.android.material.appbar.MaterialToolbar
         android:id="@+id/place_detail_toolbar"
         android:layout_width="match_parent"
         android:layout_height="56dp"
+        android:background="@color/white"
         app:navigationContentDescription="@string/back"
         app:navigationIcon="@drawable/ic_arrow_back"
         app:title="장소 상세" />
@@ -19,32 +21,31 @@
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/place_detail_map"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:minHeight="120dp"
+        android:layout_height="220dp"
         android:contentDescription="저장한 장소의 지도" />
 
     <TextView
         android:id="@+id/place_detail_map_status"
-        style="@style/Text.App.Caption"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:accessibilityLiveRegion="polite"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="8dp" />
+        android:paddingHorizontal="24dp"
+        android:paddingTop="8dp"
+        android:textColor="@color/gray_500"
+        android:textSize="12sp" />
 
     <ScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1.3"
+        android:layout_weight="1"
         android:fillViewport="true">
         <LinearLayout
             android:id="@+id/place_detail_content"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingHorizontal="20dp"
-            android:paddingTop="8dp"
-            android:paddingBottom="24dp" />
+            android:paddingHorizontal="24dp"
+            android:paddingTop="16dp"
+            android:paddingBottom="32dp" />
     </ScrollView>
 </LinearLayout>

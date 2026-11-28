@@ -7,7 +7,10 @@
     android:layout_marginTop="@dimen/space_2"
     android:clickable="true"
     android:focusable="true"
-    app:contentPadding="12dp">
+    app:cardElevation="0dp"
+    app:strokeColor="@color/gray_100"
+    app:strokeWidth="1dp"
+    app:contentPadding="14dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -16,8 +19,8 @@
         android:orientation="horizontal">
 
         <FrameLayout
-            android:layout_width="52dp"
-            android:layout_height="52dp"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
             android:background="@drawable/bg_thumb">
 
             <ImageView
@@ -42,9 +45,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:textColor="@color/gray_900"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <TextView

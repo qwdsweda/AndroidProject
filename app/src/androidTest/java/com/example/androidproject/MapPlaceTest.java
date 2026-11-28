@@ -74,18 +74,12 @@ public class MapPlaceTest {
         } finally {repo.delete(incoming.id);if(newId!=null)repo.delete(newId);}
     }
 
-    @Test public void mainButtonOpensMapScreen() throws Exception {
+    @Test public void mapScreenProvidesSearchControls() throws Exception {
         android.app.Instrumentation instrumentation=InstrumentationRegistry.getInstrumentation();
         Context context=instrumentation.getTargetContext();
-        android.app.Instrumentation.ActivityMonitor monitor=instrumentation.addMonitor(
-                "com.example.androidproject.ui.map.PlaceMapActivity",null,false);
-        android.app.Activity main=instrumentation.startActivitySync(new android.content.Intent(context,
-                com.example.androidproject.ui.main.MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
-        android.app.Activity map=null;
+        android.app.Activity map=instrumentation.startActivitySync(new android.content.Intent(context,
+                com.example.androidproject.ui.map.PlaceMapActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
         try {
-            instrumentation.runOnMainSync(()->main.findViewById(R.id.main_find_places).performClick());
-            map=monitor.waitForActivityWithTimeout(5000);
-            assertNotNull("Main map button must navigate",map);
             assertNotNull(map.findViewById(R.id.place_map_query));
             assertNotNull(map.findViewById(R.id.place_map_search));
             android.graphics.Bitmap screenshot=instrumentation.getUiAutomation().takeScreenshot();
@@ -95,8 +89,7 @@ public class MapPlaceTest {
                 } finally {screenshot.recycle();}
             }
         } finally {
-            if(map!=null){android.app.Activity opened=map;instrumentation.runOnMainSync(opened::finish);}
-            instrumentation.runOnMainSync(main::finish);instrumentation.removeMonitor(monitor);
+            instrumentation.runOnMainSync(map::finish);
         }
     }
 

@@ -1,0 +1,101 @@
+package com.example.androidproject.data;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * 공유 글에서 상호·주소를 미리 찾아 채운다 (네이버 지도·카카오맵 공유 글, 인스타 캡션의 📍 줄).
+ * 서버 분석이 아니라 글자 규칙만 쓰므로, 찾은 값은 사용자가 장소 확인 화면에서 꼭 확인한다.
+ * 안드로이드 API를 쓰지 않아 JVM에서 바로 시험할 수 있다.
+ */
+public final class ShareTextParser {
+    private ShareTextParser() {}
+
+    public static final class Guess {
+        public String name = "", address = "", region = "", category = "";
+        public boolean found() { return !name.isEmpty() || !address.isEmpty(); }
+    }
+
+    private static final String PROVINCES =
+            "서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주"
+            + "|서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시"
+            + "|경기도|강원도|강원특별자치도|충청북도|충청남도|전라북도|전북특별자치도|전라남도|경상북도|경상남도|제주특별자치도";
+    /** 시·도로 시작하거나, '○○구 ○○로 12' 처럼 생긴 줄 */
+    private static final Pattern ADDRESS = Pattern.compile(
+            "((?:" + PROVINCES + ")\\s+[가-힣0-9]+(?:시|군|구)[^\\n]*)"
+            + "|([가-힣]+(?:시|군|구)\\s+[가-힣0-9.]+(?:로|길|동|읍|면)\\s*[0-9][^\\n]*)");
+    private static final Pattern URL = Pattern.compile("https?://\\S+");
+    private static final Pattern TAG = Pattern.compile("^\\[[^\\]]{1,20}\\]\\s*");
+
+    public static Guess parse(String text) {
+        Guess g = new Guess();
+        if (text == null) return g;
+        List<String> lines = new ArrayList<>();
+        for (String raw : text.replace("\r", "").split("\n")) {
+            String line = URL.matcher(raw).replaceAll("").trim();
+            if (!line.isEmpty()) lines.add(line);
+        }
+        // 1) 주소: 처음 나오는 주소 모양의 줄
+        int addressLine = -1;
+        for (int i = 0; i < lines.size() && addressLine < 0; i++) {
+            Matcher m = ADDRESS.matcher(lines.get(i).replace("📍", " ").trim());
+            if (m.find()) { g.address = clean(m.group()); addressLine = i; }
+        }
+        // 2) 상호: 📍 뒤의 글자 → 없으면 [네이버 지도] 같은 머리표를 뗀 첫 줄 (주소 줄·해시태그·긴 문장 제외)
+        for (String line : lines) {
+            int pin = line.indexOf("📍");
+            if (pin < 0) continue;
+            String after = clean(line.substring(pin + "📍".length()));
+            if (!after.isEmpty() && !ADDRESS.matcher(after).lookingAt()) { g.name = cut(after); break; }
+        }
+        if (g.name.isEmpty()) {
+            for (int i = 0; i < lines.size(); i++) {
+                if (i == addressLine) continue;
+                String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
+                if (line.isEmpty() || line.startsWith("#") || isAppName(line)) continue;
+                if (line.length() > 30 || line.contains("공유") || ADDRESS.matcher(line).find()) continue;
+                g.name = cut(line); break;
+            }
+        }
+        if (!g.address.isEmpty()) {
+            String[] parts = g.address.split("\\s+");
+            if (parts.length >= 2) g.region = shortProvince(parts[0]) + " " + parts[1];
+        }
+        g.category = category(text);
+        return g;
+    }
+
+    private static boolean isAppName(String line) {
+        String l = line.replace(" ", "");
+        return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램");
+    }
+    private static String clean(String s) {
+        return s.replace("📍", "").replaceAll("^[\\s:·|>\\-]+", "").replaceAll("[\\s|]+$", "").trim();
+    }
+    /** 상호 뒤의 '· 카페' '| 성수' 같은 꼬리는 자른다 */
+    private static String cut(String s) {
+        String[] parts = s.split("\\s[|·]\\s");
+        return parts[0].trim();
+    }
+    private static String shortProvince(String p) {
+        if (p.length() <= 2) return p;
+        if (p.startsWith("충청북")) return "충북"; if (p.startsWith("충청남")) return "충남";
+        if (p.startsWith("전라북") || p.startsWith("전북")) return "전북"; if (p.startsWith("전라남")) return "전남";
+        if (p.startsWith("경상북")) return "경북"; if (p.startsWith("경상남")) return "경남";
+        return p.substring(0, 2);
+    }
+    /** 보관함 업종 이름: 음식점, 카페, 문화·전시, 쇼핑, 야외·관광 (모르면 빈 값) */
+    public static String category(String text) {
+        if (text == null) return "";
+        String t = text;
+        if (has(t, "카페", "커피", "베이커리", "디저트", "빵집", "티룸")) return "카페";
+        if (has(t, "갤러리", "전시", "미술관", "박물관", "팝업")) return "문화·전시";
+        if (has(t, "공원", "산책", "한강", "해변", "전망대")) return "야외·관광";
+        if (has(t, "소품", "편집숍", "쇼핑", "서점", "마켓")) return "쇼핑";
+        if (has(t, "식당", "맛집", "국밥", "파스타", "고기", "정육", "라멘", "분식", "요리", "횟집", "포차", "술집", "음식점")) return "음식점";
+        return "";
+    }
+    private static boolean has(String t, String... words) { for (String w : words) if (t.contains(w)) return true; return false; }
+}

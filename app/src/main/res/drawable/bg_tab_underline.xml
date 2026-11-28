@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 약속방 탭 선택: 아래 2dp 밑줄 -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:gravity="bottom" android:height="2dp">
+        <shape android:shape="rectangle"><solid android:color="@color/gray_900" /></shape>
+    </item>
+</layer-list>

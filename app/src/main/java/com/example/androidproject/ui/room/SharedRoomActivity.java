@@ -38,8 +38,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final TeamCalls edits=new TeamCalls();
     private final int[] tabs={R.id.tab_candidates,R.id.tab_map,R.id.tab_course,R.id.tab_messages};
-    private final int[] panes={R.id.pane_candidates,R.id.pane_map,R.id.pane_course,R.id.pane_messages};
-    private int tab=3;
+    private int tab=0;
+    private boolean candidateMap;
     private JSONObject room;
     private RoomApi api;
     private String path, selected="", selectedCourse="";
@@ -61,6 +61,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
             v.setPadding(p.left,p.top,p.right,p.bottom);
             boolean ime=insets.isVisible(WindowInsetsCompat.Type.ime());
             visible(R.id.room_summary,!ime);visible(R.id.room_invite_text,!ime);
+            visible(R.id.room_meta_row,!ime);visible(R.id.room_compact_title,ime);
             return insets;
         });
         messages=rows(R.id.room_messages,chat);rows(R.id.room_candidates,candidates);rows(R.id.course_list,course);
@@ -77,16 +78,22 @@ public final class SharedRoomActivity extends AppCompatActivity {
             clipboard.setPrimaryClip(ClipData.newPlainText("초대 코드",room.optString("code")));notice("초대 코드를 복사했어요.");});
         findViewById(R.id.room_member_button).setOnClickListener(v->{if(room!=null)
             new MaterialAlertDialogBuilder(this).setTitle("참여자").setItems(names().toArray(new String[0]),null).setPositiveButton("닫기",null).show();});
-        for(int i=0;i<tabs.length;i++){final int target=i;findViewById(tabs[i]).setOnClickListener(v->{tab=target;render();});}
-        findViewById(R.id.action_secondary).setOnClickListener(v->{if(room!=null)addPlace();});
+        for(int i=0;i<tabs.length;i++){final int target=i;findViewById(tabs[i]).setOnClickListener(v->selectTab(target));}
+        findViewById(R.id.tab_candidates).setOnClickListener(v->selectTab(candidateMap?1:0));
+        findViewById(R.id.room_view_list).setOnClickListener(v->selectTab(0));
+        findViewById(R.id.action_secondary).setOnClickListener(v->{if(room==null)return;
+            if(tab==2)selectTab(candidateMap?1:0);else addPlace();});
         findViewById(R.id.action_primary).setOnClickListener(v->{if(room==null)return;
+            if(tab!=2 && array("course").length()>0){tab=2;render();return;}
             write("POST",tab==2?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();});});
         findViewById(R.id.map_card).setOnClickListener(v->{JSONObject c=findCandidate(selected);if(c!=null)options(c);});
         findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
-        if(saved!=null) {tab=saved.getInt("tab",3);selected=saved.getString("selected","");selectedCourse=saved.getString("selected_course","");}
+        if(saved!=null) {tab=saved.getInt("tab",0);candidateMap=saved.getBoolean("candidate_map",tab==1);
+            selected=saved.getString("selected","");selectedCourse=saved.getString("selected_course","");}
         render();
     }
-    @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
+    @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);
+        state.putBoolean("candidate_map",candidateMap);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
     @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null)fetch();}
     @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);if(map!=null)map.onPause();if(courseMap!=null)courseMap.onPause();super.onPause();}
     @Override protected void onDestroy(){if(api!=null)api.close();if(map!=null)map.close();if(courseMap!=null)courseMap.close();super.onDestroy();}
@@ -107,7 +114,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     private void write(String method,String suffix,JSONObject data,Runnable success){
         if(edits.writing() || room==null)return;
         edits.write(api,method,path+suffix,data,r->{offline=false;apply(r); if(success!=null)success.run();schedule();},
-            e->{notice(TeamCalls.message(e));fetch();});
+            e->{notice(TeamCalls.message(e));render();fetch();});
     }
     private void sendMessage(){
         String draft=input.getText().toString();if(RoomStore.trimWhitespace(draft).isEmpty())return;
@@ -140,8 +147,20 @@ public final class SharedRoomActivity extends AppCompatActivity {
         return c.optJSONArray(contains(tie,c.optString("id"))?"revoters":"voters");
     }
     private static boolean contains(JSONArray a,String id){if(a!=null)for(int i=0;i<a.length();i++)if(id.equals(a.optString(i)))return true;return false;}
+    private void selectTab(int target) {
+        if(target!=3 && input.hasFocus()) {
+            ((android.view.inputmethod.InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE))
+                    .hideSoftInputFromWindow(input.getWindowToken(),0);
+            input.clearFocus();findViewById(R.id.room_root).requestFocus();
+        }
+        tab=target;render();
+    }
     private void render(){
-        for(int i=0;i<tabs.length;i++){visible(panes[i],tab==i);findViewById(tabs[i]).setBackgroundResource(tab==i?R.drawable.bg_tab_on:0);}
+        if(tab<2)candidateMap=tab==1;
+        int myVotes=0;
+        if(room!=null)for(int i=0;i<array("candidates").length();i++)
+            if(contains(votes(array("candidates").optJSONObject(i)),api.userId()))myVotes++;
+        RoomSections.bind(this,tab,array("candidates").length(),myVotes);
         visible(R.id.room_composer,tab==3);visible(R.id.room_actions,tab!=3 && room!=null);
         visible(R.id.room_filter,false);
         label(R.id.room_invite_text,offline?"연결이 끊겼어요 · 눌러서 다시 연결":room==null?"방을 불러오는 중…":"초대 코드 "+room.optString("code"));
@@ -149,10 +168,15 @@ public final class SharedRoomActivity extends AppCompatActivity {
         if(room==null){label(R.id.room_title,"공유 약속방");return;}
         label(R.id.room_title,room.optString("name")); label(R.id.room_compact_title,room.optString("name"));
         label(R.id.room_sub,RoomStore.formatAppointment(room.optLong("appointmentAtMillis"))+" · "+room.optString("status"));
-        List<String> members=names();label(R.id.room_member_count,members.size()+"명 참여");Ui.fillStack(findViewById(R.id.room_members),members,28,4);
+        List<String> members=names();label(R.id.room_member_count,members.size()+"명 참여");Ui.fillStack(findViewById(R.id.room_members),members,22,3);
         visible(R.id.room_messages_empty,array("messages").length()==0);visible(R.id.room_empty,array("candidates").length()==0);
-        label(R.id.action_secondary,"보관함 장소 추가");label(R.id.action_primary,tab==2?"코스 확정":"투표 마감");
-        findViewById(R.id.action_primary).setEnabled(owner() && !offline);
+        label(R.id.action_secondary,tab==2?"후보 보기":"장소 추가");
+        boolean confirmed="확정".equals(room.optString("status"));
+        boolean hasCourse=array("course").length()>0;
+        label(R.id.action_primary,tab==2?(confirmed?"확정 완료":"코스 확정"):hasCourse?"일정 확인":"투표 완료");
+        findViewById(R.id.action_primary).setEnabled(!offline && (tab!=2 && hasCourse || owner() &&
+                (tab==2?hasCourse && !confirmed:array("candidates").length()>0)));
+        findViewById(R.id.action_secondary).setEnabled(!offline);
         boolean tie=room.optJSONObject("revote").length()>0;
         visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
         label(R.id.course_hint,array("course").length()==0?"투표 마감 후 업종별 코스가 표시돼요.":room.optString("status")+" · 카드를 누르면 지도에서 위치를 볼 수 있어요.");
@@ -174,13 +198,44 @@ public final class SharedRoomActivity extends AppCompatActivity {
     private void addPlace(){
         try {
             List<Place> places=new PlaceRepository(this).getMyPlaces();
-            if(places.isEmpty()){notice("먼저 지도에서 장소를 찾아 내 보관함에 저장해 주세요.");return;}
-            String[] items=new String[places.size()];for(int i=0;i<items.length;i++)items[i]=places.get(i).displayName()+" · "+places.get(i).address;
-            new MaterialAlertDialogBuilder(this).setTitle("보관함에서 후보 추가").setItems(items,(d,i)->{
-                try{ write("POST","/candidates",RoomApi.candidateBody(places.get(i)),()->{tab=0;render();}); }
-                catch(Exception e){notice("이 장소의 정보를 읽지 못했어요.");}
-            }).setNegativeButton("취소",null).show();
+            ArchiveCandidatePicker.show(this,places,this::alreadyCandidate,(chosen,completion)->{
+                if(offline || edits.writing()) {
+                    completion.finish(Collections.emptyList(),offline?"연결을 확인한 뒤 다시 추가해 주세요.":"다른 작업을 저장 중이에요. 잠시 후 다시 시도해 주세요.");
+                    return;
+                }
+                addPlaces(chosen,0,new ArrayList<>(),completion);
+            });
         } catch(Exception e){notice("보관함을 불러오지 못했어요.");}
+    }
+
+    private boolean alreadyCandidate(Place place) {
+        for(int i=0;i<array("candidates").length();i++) {
+            JSONObject candidate=array("candidates").optJSONObject(i);
+            if(RoomStore.trimWhitespace(candidate.optString("name")).equals(RoomStore.trimWhitespace(place.displayName())) &&
+                    RoomStore.trimWhitespace(candidate.optString("address")).equals(RoomStore.trimWhitespace(place.address)))return true;
+        }
+        return false;
+    }
+
+    private void addPlaces(List<Place> places,int index,List<String> added,ArchiveCandidatePicker.Completion completion) {
+        if(index==places.size()) {
+            tab=0;render();schedule();completion.finish(added,null);
+            notice(added.size()+"곳을 후보에 추가했어요.");return;
+        }
+        Place place=places.get(index);
+        if(alreadyCandidate(place)) {
+            added.add(place.id);addPlaces(places,index+1,added,completion);return;
+        }
+        try {
+            edits.write(api,"POST",path+"/candidates",RoomApi.candidateBody(place),snapshot->{
+                apply(snapshot);added.add(place.id);addPlaces(places,index+1,added,completion);
+            },error->{
+                completion.finish(added,(added.isEmpty()?"":added.size()+"곳은 추가했어요. ")+TeamCalls.message(error));
+                fetch();
+            });
+        } catch(Exception error) {
+            completion.finish(added,(added.isEmpty()?"":added.size()+"곳은 추가했어요. ")+"이 장소의 정보를 읽지 못했어요.");
+        }
     }
     private void options(JSONObject c){
         String prefix="/candidates/"+c.optString("id");
@@ -189,6 +244,44 @@ public final class SharedRoomActivity extends AppCompatActivity {
         new MaterialAlertDialogBuilder(this).setTitle(c.optString("name")).setMessage(c.optString("address")+"\n"+c.optString("category")+" · "+votes(c).length()+"표")
             .setPositiveButton(selectedVote?"투표 취소":"투표",(d,w)->write("PUT",prefix+"/vote",body("selected",!selectedVote,"round",round),null))
             .setNeutralButton("후보 의견",(d,w)->comments(c,prefix)).setNegativeButton("닫기",null).show();
+    }
+
+    private void bindCandidate(View item,JSONObject c) {
+        JSONArray voters=votes(c);
+        boolean mine=contains(voters,api.userId());
+        JSONArray tie=room.optJSONObject("revote").optJSONArray(c.optString("category"));
+        boolean eligible=room.optJSONObject("revote").length()==0 || contains(tie,c.optString("id"));
+        ((android.widget.ImageView)item.findViewById(R.id.cand_icon)).setImageResource(Ui.categoryIcon(c.optString("category")));
+        ((TextView)item.findViewById(R.id.cand_category)).setText(c.optString("category"));
+        ((TextView)item.findViewById(R.id.cand_name)).setText(c.optString("name"));
+        ((TextView)item.findViewById(R.id.cand_meta)).setText((c.optString("address").isEmpty()?c.optString("region"):c.optString("address"))
+                +(c.optString("addedBy").isEmpty()?"":" · "+c.optString("addedBy")+"님이 추가"));
+        int rank=1,same=0;
+        JSONArray candidates=array("candidates");
+        for(int i=0;i<candidates.length();i++) {
+            int count=votes(candidates.optJSONObject(i)).length();
+            if(count>voters.length())rank++;if(count==voters.length())same++;
+        }
+        ((TextView)item.findViewById(R.id.cand_rank)).setText(voters.length()==0?"0표":
+                (tie!=null?"재투표 · ":same>1?"공동 ":"")+rank+"위 · "+voters.length()+"표");
+        ((TextView)item.findViewById(R.id.cand_who)).setText(mine?"내가 투표했어요":voters.length()>0?
+                voters.length()+"명이 갈래요":"");
+        List<String> people=new ArrayList<>();
+        JSONArray members=array("members");
+        for(int i=0;i<members.length();i++)if(contains(voters,members.optJSONObject(i).optString("id")))people.add(members.optJSONObject(i).optString("nickname"));
+        Ui.fillStack(item.findViewById(R.id.cand_voters),people,20,3);
+        CandidateCardStyle.apply(this,item,mine,eligible && !offline && !edits.writing());
+        View button=item.findViewById(R.id.cand_check);
+        button.setContentDescription(c.optString("name")+(mine?" 투표 취소":"에 투표"));
+        button.setOnClickListener(v->{
+            write("PUT","/candidates/"+c.optString("id")+"/vote",body("selected",!mine,"round",room.optInt("round")),null);
+            this.candidates.notifyDataSetChanged();
+        });
+        item.setContentDescription(c.optString("name")+", "+c.optString("address")+", "+voters.length()+"표"+(mine?", 내가 투표함":""));
+        // 카드를 누르면 장소 상세(작은 지도·주소·출처), 길게 누르면 투표·후보 의견 메뉴
+        item.setOnClickListener(v->startActivity(com.example.androidproject.ui.place.PlaceDetailActivity
+                .candidateIntent(this,c,room.optString("name"),voters.length())));
+        item.setOnLongClickListener(v->{options(c);return true;});
     }
     private void comments(JSONObject c,String prefix){
         api.request("GET",path+prefix+"/comments?latest=true",null,null,TeamCalls.callback(r->{
@@ -207,15 +300,19 @@ public final class SharedRoomActivity extends AppCompatActivity {
         public int getItemCount(){return items().length();}
         public int getItemViewType(int pos){return type==3 && api.userId().equals(items().optJSONObject(pos).optString("authorId"))?1:0;}
         @NonNull public Holder onCreateViewHolder(@NonNull ViewGroup group,int mine){
-            int layout=type==3?(mine==1?R.layout.item_bubble_mine:R.layout.item_bubble_other):android.R.layout.simple_list_item_2;
+            int layout=type==3?(mine==1?R.layout.item_bubble_mine:R.layout.item_bubble_other):type==0?R.layout.item_candidate:R.layout.item_shared_place;
             return new Holder(LayoutInflater.from(SharedRoomActivity.this).inflate(layout,group,false));
         }
         public void onBindViewHolder(@NonNull Holder h,int pos){
             JSONObject obj=items().optJSONObject(pos);
             if(type==3){CommentViews.bind(h.itemView,new RoomStore.Comment(obj.optString("author"),obj.optString("text"),time.format(new Date(obj.optLong("createdAt"))),getItemViewType(pos)==1));return;}
             JSONObject c=type==2?findCandidate(obj.optString("candidateId")):obj;if(c==null)return;
-            ((TextView)h.itemView.findViewById(android.R.id.text1)).setText((type==2?(pos+1)+". ":"")+c.optString("name"));
-            ((TextView)h.itemView.findViewById(android.R.id.text2)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표");
+            if(type==0){bindCandidate(h.itemView,c);return;}
+            ((TextView)h.itemView.findViewById(R.id.shared_place_badge)).setText(type==2?String.format(Locale.KOREA,"%02d",pos+1):votes(c).length()+"표");
+            ((TextView)h.itemView.findViewById(R.id.shared_place_eyebrow)).setText(type==2?
+                    obj.optString("time"):c.optString("category"));
+            ((TextView)h.itemView.findViewById(R.id.shared_place_name)).setText(c.optString("name"));
+            ((TextView)h.itemView.findViewById(R.id.shared_place_meta)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표");
             h.itemView.setOnClickListener(v->{
                 if(type!=2){options(c);return;}
                 if(courseMap.focusOnPin(c.optString("id")))selectedCourse=c.optString("id");

@@ -23,21 +23,26 @@ public class PlaceEditActivity extends FormActivity {
         try {
             original=new PlaceRepository(this).find(getIntent().getStringExtra("place_id"));
             sourceId=getIntent().getStringExtra("source_id");
-            text("자동 분석 결과가 아니에요. 상호·지점·주소를 직접 확인해 주세요.");
-            name=field("상호 (필수)",original==null?"":original.name,R.id.edit_name);
+            // 새 장소 + 공유 원본이 있으면: 공유 글에서 찾은 상호·주소를 먼저 채워 두고 확인만 받는다
+            ShareTextParser.Guess guess=new ShareTextParser.Guess();
+            if(original==null&&sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)guess=ShareTextParser.parse(raw.text);}
+            text(guess.found()?"공유한 글에서 상호·주소를 미리 채웠어요. 맞는지 확인만 해 주세요."
+                    :"상호·지점·주소를 확인해 주세요.");
+            name=field("상호 (필수)",original==null?guess.name:original.name,R.id.edit_name);
             name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
             branch=field("지점명",original==null?"":original.branch,R.id.edit_branch);
-            address=field("주소 (필수)",original==null?"":original.address,R.id.edit_address);
-            region=field("지역",original==null?"":original.region,R.id.edit_region);
+            address=field("주소 (필수)",original==null?guess.address:original.address,R.id.edit_address);
+            region=field("지역",original==null?guess.region:original.region,R.id.edit_region);
             text("업종");category=new Spinner(this);category.setId(R.id.edit_category);
             category.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,CATEGORIES));
             if(original!=null)category.setSelection(Math.max(0,Arrays.asList(CATEGORIES).indexOf(original.category)));
+            else if(!guess.category.isEmpty())category.setSelection(Math.max(0,Arrays.asList(CATEGORIES).indexOf(guess.category)));
             content.addView(category);
             note=field("나만의 메모",original==null?"":original.sourceNote,R.id.edit_note);
             want=new CheckBox(this);want.setId(R.id.edit_want);want.setText("가고 싶은 곳");want.setChecked(original==null||original.wantToGo);content.addView(want);
             visited=new CheckBox(this);visited.setId(R.id.edit_visited);visited.setText("다녀온 곳");visited.setChecked(original!=null&&original.visited);content.addView(visited);
             text("두 상태를 함께 선택할 수 있어요. 실제 방문 날짜 기록은 서버 연결 뒤 지원해요.");
-            button("확인하고 보관하기",R.id.save_place,v->save());
+            primary(button("확인하고 보관하기",R.id.save_place,v->save()));
         } catch(Exception e){error(e);}
     }
     private String value(EditText e){return e.getText().toString().trim();}

@@ -51,13 +51,15 @@ final class RoomCreationDialog {
                     time.setText(AppPickers.formatKorean(hour, minute));
                     error.setVisibility(View.GONE);
                 }));
-        AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
-                .setTitle("약속 만들기")
-                .setMessage("방 이름과 약속 날짜·시간을 모두 정해 주세요")
-                .setView(form)
-                .setPositiveButton("만들기", null)
-                .setNegativeButton("취소", null).create();
-        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+        // v5: 화면 전체를 덮는 폼. 뒤로가기/화살표로 닫는다
+        androidx.appcompat.app.AppCompatDialog dialog = new androidx.appcompat.app.AppCompatDialog(activity, R.style.Theme_App_FullScreenDialog);
+        dialog.setContentView(form);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        form.findViewById(R.id.create_room_back).setOnClickListener(v -> dialog.dismiss());
+        form.findViewById(android.R.id.button1).setOnClickListener(v -> {
             String value = RoomStore.trimWhitespace(name.getText().toString());
             if (value.isEmpty()) {
                 name.setError("약속 이름을 입력해 주세요");
@@ -71,7 +73,7 @@ final class RoomCreationDialog {
             }
             dialog.dismiss();
             listener.onSubmit(value, selected.getTimeInMillis());
-        }));
+        });
         dialog.show();
     }
 }

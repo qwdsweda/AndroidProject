@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/bg_sheet_top" android:paddingTop="8dp">
+    <View android:layout_width="36dp" android:layout_height="4dp" android:layout_gravity="center_horizontal"
+        android:background="@drawable/bg_gray_box" android:backgroundTint="@color/gray_300" android:layout_marginBottom="12dp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingHorizontal="20dp">
+        <TextView style="@style/Text.App.H2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="보관함에서 후보 추가" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/picker_close" style="@style/Widget.App.Button.Text"
+            android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="0dp" android:text="닫기" />
+    </LinearLayout>
+    <EditText android:id="@+id/picker_query" android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginHorizontal="20dp"
+        android:layout_marginTop="12dp" android:hint="상호·지점·주소 검색" android:drawableStart="@drawable/ic_search"
+        android:drawablePadding="8dp" android:drawableTint="@color/gray_500" android:singleLine="true" android:inputType="text" android:imeOptions="actionDone" />
+    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="wrap_content" android:scrollbars="none" android:paddingHorizontal="20dp">
+        <com.google.android.material.chip.ChipGroup android:id="@+id/picker_categories" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            app:singleLine="true" app:singleSelection="true" app:selectionRequired="true" />
+    </HorizontalScrollView>
+    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/picker_places" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:paddingHorizontal="20dp" android:paddingBottom="12dp" android:clipToPadding="false" />
+        <TextView android:id="@+id/picker_empty" style="@style/Text.App.Sub" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:gravity="center" android:padding="24dp" android:visibility="gone" />
+    </FrameLayout>
+    <TextView android:id="@+id/picker_error" android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingHorizontal="20dp"
+        android:paddingTop="8dp" android:textColor="@color/error_red" android:textSize="13sp" android:accessibilityLiveRegion="polite" android:visibility="gone" />
+    <com.google.android.material.button.MaterialButton android:id="@+id/picker_submit" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp" android:layout_marginTop="12dp" android:layout_marginBottom="20dp" android:text="장소를 선택해 주세요" />
+</LinearLayout>
