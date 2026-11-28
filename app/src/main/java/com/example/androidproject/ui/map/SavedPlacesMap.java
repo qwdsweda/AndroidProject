@@ -54,6 +54,8 @@ public final class SavedPlacesMap implements PlaceMapView {
     private NaverMap map;
     private String selectedId, pendingFocusId, locations = "", message = "", authError;
     private boolean hasData, fitPending, resumed, closed, route, numbered;
+    private int overlayTop, overlayBottom;
+    private MapControls controls;
 
     public SavedPlacesMap(AppCompatActivity activity, int containerId, TextView status,
                           boolean preserveInitialCamera, OnPlaceClick onPlaceClick) {
@@ -77,8 +79,25 @@ public final class SavedPlacesMap implements PlaceMapView {
         fragment.getMapAsync(naverMap -> {
             if (closed || activity.isDestroyed()) return;
             map = naverMap;
+            if (controls != null) controls.attach(map);
+            map.setContentPadding(0, overlayTop, 0, overlayBottom);
             drawMarkers();
         });
+    }
+
+    /** 축척·확대축소·현재 위치를 화면 레이아웃의 컨트롤로 바꾼다 (지도 준비 전후 언제 불러도 됨) */
+    public void useControls(MapControls controls) {
+        this.controls = controls;
+        if (map != null) controls.attach(map);
+    }
+
+    public void setOverlayInsets(int top, int bottom) {
+        if (closed || overlayTop == top && overlayBottom == bottom) return;
+        overlayTop = top; overlayBottom = bottom;
+        if (map != null) {
+            map.setContentPadding(0, top, 0, bottom);
+            fitCamera();
+        }
     }
 
     /** Refresh positions when data changes; selecting a pin leaves the user's camera alone. */

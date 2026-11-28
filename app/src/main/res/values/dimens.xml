@@ -8,13 +8,13 @@
     <dimen name="space_5">20dp</dimen>
     <dimen name="space_6">24dp</dimen>
     <dimen name="radius_sm">8dp</dimen>
-    <dimen name="radius_md">12dp</dimen>
-    <dimen name="radius_lg">16dp</dimen>
+    <dimen name="radius_md">16dp</dimen>
+    <dimen name="radius_lg">22dp</dimen>
     <dimen name="radius_xl">28dp</dimen>
-    <dimen name="button_height">48dp</dimen>
+    <dimen name="button_height">52dp</dimen>
     <dimen name="input_height">48dp</dimen>
     <dimen name="avatar_sm">28dp</dimen>
-    <dimen name="text_h2">20sp</dimen>
+    <dimen name="text_h2">23sp</dimen>
     <dimen name="text_h3">17sp</dimen>
     <dimen name="text_body_md">15sp</dimen>
     <dimen name="text_body_sm">13sp</dimen>

@@ -135,7 +135,6 @@ public class SavedPlacesMapTest {
         repo.save(a); repo.save(b);
         repo.save(new Place("unlocated", "위치 없는 장소", "", "서울", "주소", "기타", true, false, "직접 입력", ""));
         ArchiveActivity archive = launch(ArchiveActivity.class, null);
-        instrumentation.runOnMainSync(() -> archive.findViewById(R.id.archive_view_map).performClick());
         NaverMap map = ready(archive, R.id.archive_map);
         EditText query = archive.findViewById(R.id.archive_query);
         instrumentation.runOnMainSync(() -> query.setText(a.name));

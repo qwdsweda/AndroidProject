@@ -10,19 +10,32 @@
     <color name="green_500">#52B07A</color>
     <color name="yellow_400">#FFC83D</color>
     <color name="white">#FFFFFF</color>
-    <color name="gray_25">#F7F8FC</color>
-    <color name="gray_50">#F4F4F6</color>
-    <color name="gray_100">#E8E8EC</color>
+    <color name="gray_25">#F8F9FC</color>
+    <color name="gray_50">#F0F2F7</color>
+    <color name="gray_100">#E4E7EF</color>
     <color name="gray_300">#C8C8CE</color>
-    <color name="gray_500">#8E8E96</color>
+    <color name="gray_500">#687185</color>
     <color name="gray_700">#4A4A52</color>
-    <color name="gray_900">#111114</color>
+    <color name="gray_900">#192238</color>
     <color name="error_red">#F04452</color>
     <!-- 아바타 배경 (옅은 톤) -->
     <color name="avatar_orange_bg">#FFE9DE</color>
     <color name="avatar_orange_fg">#C24A12</color>
     <color name="avatar_green_bg">#E4F3EA</color>
     <color name="avatar_green_fg">#2B7A4E</color>
+
+    <!-- v5 (루티 결): 옅은 카드·입력칸, 업종별 파스텔 -->
+    <color name="card_soft">#F7F8FA</color>
+    <color name="field_soft">#F4F5F7</color>
+    <color name="tint_blue">#EAF0FF</color>
+    <color name="banner_end">#D3DEFF</color>
+    <color name="text_faint">#8E929C</color>
+    <color name="cat_cafe_bg">#FFF1CC</color><color name="cat_cafe_fg">#B07A00</color>
+    <color name="cat_food_bg">#FFE4DA</color><color name="cat_food_fg">#B4512F</color>
+    <color name="cat_culture_bg">#DDF2E7</color><color name="cat_culture_fg">#2E7D55</color>
+    <color name="cat_out_bg">#E3EEFF</color><color name="cat_out_fg">#2F5FB3</color>
+    <color name="cat_shop_bg">#F2E6FF</color><color name="cat_shop_fg">#7A45B8</color>
+    <color name="cat_etc_bg">#EEF0F3</color><color name="cat_etc_fg">#5B6070</color>
 
     <!-- 기존 이름 호환 (다른 화면이 참조) -->
     <color name="brand">@color/blue_600</color>

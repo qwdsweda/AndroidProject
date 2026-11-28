@@ -82,4 +82,86 @@ public final class Ui {
         b.setBackgroundTintList(ColorStateList.valueOf(ContextCompat.getColor(b.getContext(), R.color.blue_600)));
         b.setTextColor(ContextCompat.getColor(b.getContext(), R.color.white));
     }
+
+    /**
+     * 홈 '다가오는 약속' 한 줄 (item_room.xml): 왼쪽 큰 날짜("6" / "12월 토")와 오른쪽 얇은 D-day.
+     * millis가 0 이하이면 날짜를 '미정'으로 둔다. confirmed는 예전 카드 호환용으로 남겨 둔다.
+     */
+    public static void bindDateBadge(android.view.View card, long millis, boolean confirmed) {
+        android.view.View badge = card.findViewById(R.id.room_date_badge);
+        if (badge == null) return;
+        TextView month = card.findViewById(R.id.room_month), day = card.findViewById(R.id.room_day);
+        TextView dday = card.findViewById(R.id.room_dday);
+        if (millis <= 0) {
+            day.setText("-"); month.setText("미정");
+            if (dday != null) dday.setText("");
+            return;
+        }
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(millis);
+        day.setText(String.valueOf(c.get(java.util.Calendar.DAY_OF_MONTH)));
+        month.setText((c.get(java.util.Calendar.MONTH) + 1) + "월 "
+                + new java.text.SimpleDateFormat("E", java.util.Locale.KOREA).format(c.getTime()));
+        if (dday != null) { dday.setText(ddayText(millis)); highlightDday(card, false); }
+    }
+
+    /** 오늘 기준 D-day 글자: 미래 D-3, 오늘 D-day, 지난 날 D+2 */
+    public static String ddayText(long millis) {
+        long days = daysFromToday(millis);
+        return days > 0 ? "D-" + days : days == 0 ? "D-day" : "D+" + (-days);
+    }
+
+    /** 오늘 0시 기준 며칠 뒤인지 (지난 날은 음수) */
+    public static long daysFromToday(long millis) {
+        java.util.Calendar today = java.util.Calendar.getInstance();
+        today.set(java.util.Calendar.HOUR_OF_DAY, 0); today.set(java.util.Calendar.MINUTE, 0);
+        today.set(java.util.Calendar.SECOND, 0); today.set(java.util.Calendar.MILLISECOND, 0);
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.setTimeInMillis(millis);
+        day.set(java.util.Calendar.HOUR_OF_DAY, 0); day.set(java.util.Calendar.MINUTE, 0);
+        day.set(java.util.Calendar.SECOND, 0); day.set(java.util.Calendar.MILLISECOND, 0);
+        return Math.round((day.getTimeInMillis() - today.getTimeInMillis()) / 86400000.0);
+    }
+
+    /** 가장 가까운 약속의 D-day만 파랑, 나머지는 옅은 회색 */
+    public static void highlightDday(android.view.View card, boolean on) {
+        TextView dday = card.findViewById(R.id.room_dday);
+        if (dday == null) return;
+        dday.setTextColor(ContextCompat.getColor(card.getContext(), on ? R.color.blue_600 : R.color.text_faint));
+    }
+
+    /** 같이 가는 사람: 3명까지 이름, 넘으면 "외 N명". "나"는 내 닉네임으로 바꾼다 */
+    public static String people(List<String> names, String me) {
+        StringBuilder out = new StringBuilder();
+        int shown = 0;
+        for (String n : names) {
+            if (shown == 3) break;
+            String name = "나".equals(n) && me != null && !me.isEmpty() ? me : n;
+            if (shown > 0) out.append(' ');
+            out.append(name);
+            shown++;
+        }
+        if (names.size() > 3) out.append(" 외 ").append(names.size() - 3).append("명");
+        return out.toString();
+    }
+
+    /** 업종별 파스텔 배경·아이콘 색 (보관함 카드) */
+    public static int categoryBg(String category) {
+        String c = category == null ? "" : category;
+        if (c.contains("카페")) return R.color.cat_cafe_bg;
+        if (c.contains("식당") || c.contains("음식")) return R.color.cat_food_bg;
+        if (c.contains("전시") || c.contains("문화")) return R.color.cat_culture_bg;
+        if (c.contains("야외") || c.contains("관광")) return R.color.cat_out_bg;
+        if (c.contains("쇼핑")) return R.color.cat_shop_bg;
+        return R.color.cat_etc_bg;
+    }
+    public static int categoryFg(String category) {
+        String c = category == null ? "" : category;
+        if (c.contains("카페")) return R.color.cat_cafe_fg;
+        if (c.contains("식당") || c.contains("음식")) return R.color.cat_food_fg;
+        if (c.contains("전시") || c.contains("문화")) return R.color.cat_culture_fg;
+        if (c.contains("야외") || c.contains("관광")) return R.color.cat_out_fg;
+        if (c.contains("쇼핑")) return R.color.cat_shop_fg;
+        return R.color.cat_etc_fg;
+    }
 }

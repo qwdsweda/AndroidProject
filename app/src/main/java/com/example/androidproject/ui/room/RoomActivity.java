@@ -3,7 +3,6 @@ package com.example.androidproject.ui.room;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
@@ -19,7 +18,6 @@ import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.ItemTouchHelper;
@@ -58,14 +56,14 @@ public class RoomActivity extends AppCompatActivity {
     public static final String EXTRA_TAB = "tab";
 
     private RoomStore.Room room;
-    private int tab = 3;
+    private int tab = 0;
+    private boolean candidateMap;
     private String filter = "전체";
     private String selectedPin, selectedCoursePin;
 
     private TextView title, sub;
     private LinearLayout members;
     private TextView[] tabs;
-    private View[] panes;
     private ChipGroup filterGroup;
     private RecyclerView candidateList, courseList;
     private TextView emptyView, courseHint;
@@ -88,8 +86,9 @@ public class RoomActivity extends AppCompatActivity {
         String id = getIntent().getStringExtra(EXTRA_ROOM);
         room = id == null ? RoomStore.get().first() : RoomStore.get().room(id);
         if (room == null) { finish(); return; }
-        tab = state != null ? state.getInt(EXTRA_TAB, 3) : getIntent().getIntExtra(EXTRA_TAB, 3);
-        if (tab < 0 || tab > 3) tab = 3;
+        tab = state != null ? state.getInt(EXTRA_TAB, 0) : getIntent().getIntExtra(EXTRA_TAB, 0);
+        if (tab < 0 || tab > 3) tab = 0;
+        candidateMap=state!=null?state.getBoolean("candidate_map",tab==1):tab==1;
         if (state != null) {
             selectedPin = state.getString("selected_pin");
             selectedCoursePin = state.getString("selected_course_pin");
@@ -110,7 +109,8 @@ public class RoomActivity extends AppCompatActivity {
             // 작은 화면에서 긴 방 이름과 여러 줄 입력도 전송 버튼을 밀어내지 않게 헤더를 접는다.
             findViewById(R.id.room_summary).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
             findViewById(R.id.room_invite_text).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
-            findViewById(R.id.room_compact_title).setVisibility(keyboardVisible ? View.VISIBLE : View.INVISIBLE);
+            findViewById(R.id.room_meta_row).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
+            findViewById(R.id.room_compact_title).setVisibility(keyboardVisible ? View.VISIBLE : View.GONE);
             return insets;
         });
 
@@ -118,8 +118,9 @@ public class RoomActivity extends AppCompatActivity {
         sub = findViewById(R.id.room_sub);
         members = findViewById(R.id.room_members);
         tabs = new TextView[]{findViewById(R.id.tab_candidates), findViewById(R.id.tab_map), findViewById(R.id.tab_course), findViewById(R.id.tab_messages)};
-        panes = new View[]{findViewById(R.id.pane_candidates), findViewById(R.id.pane_map), findViewById(R.id.pane_course), findViewById(R.id.pane_messages)};
         for (int i = 0; i < tabs.length; i++) { final int t = i; tabs[i].setOnClickListener(v -> selectTab(t)); }
+        tabs[0].setOnClickListener(v -> selectTab(candidateMap?1:0));
+        findViewById(R.id.room_view_list).setOnClickListener(v -> selectTab(0));
 
         filterGroup = findViewById(R.id.room_filter);
         candidateList = findViewById(R.id.room_candidates);
@@ -129,7 +130,7 @@ public class RoomActivity extends AppCompatActivity {
 
         map = new SavedPlacesMap(this, R.id.room_map, findViewById(R.id.room_map_status),
                 state != null && tab == 1, null);
-        map.setOnPinClick(pin -> { selectedPin = pin.id; renderMap(); });
+        map.setOnPinClick(pin -> { selectedPin = pin.id; renderSelectedMapCard(room.ranked()); });
         mapCard = findViewById(R.id.map_card);
         mapRank = findViewById(R.id.map_card_rank);
         mapName = findViewById(R.id.map_card_name);
@@ -207,6 +208,7 @@ public class RoomActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(@NonNull Bundle out) {
         out.putInt(EXTRA_TAB, tab); out.putString("selected_pin", selectedPin); out.putString("filter", filter);
         out.putString("selected_course_pin", selectedCoursePin);
+        out.putBoolean("candidate_map",candidateMap);
         super.onSaveInstanceState(out);
     }
 
@@ -216,12 +218,13 @@ public class RoomActivity extends AppCompatActivity {
         ((TextView) findViewById(R.id.room_invite_text)).setText("초대 코드 " + room.code);
         ((TextView) findViewById(R.id.room_member_count)).setText(room.members.size() + "명 참여");
         findViewById(R.id.room_member_button).setContentDescription("참여자 " + room.members.size() + "명 보기");
-        Ui.fillStack(members, room.members, 28, 4);
+        Ui.fillStack(members, room.members, 22, 3);
         selectTab(tab);
     }
 
     private void selectTab(int t) {
         tab = t;
+        if(t<2)candidateMap=t==1;
         findViewById(R.id.room_composer).setVisibility(t == 3 ? View.VISIBLE : View.GONE);
         if (t != 3 && messageInput != null && messageInput.hasFocus()) {
             android.view.inputmethod.InputMethodManager keyboard =
@@ -231,38 +234,24 @@ public class RoomActivity extends AppCompatActivity {
             findViewById(R.id.room_root).requestFocus();
         }
         actions.setVisibility(t == 3 || keyboardVisible ? View.GONE : View.VISIBLE);
-        for (int i = 0; i < tabs.length; i++) {
-            boolean on = i == t;
-            TextView v = tabs[i];
-            v.setBackgroundResource(on ? R.drawable.bg_tab_on : 0);
-            v.setElevation(on ? Ui.dp(this, 1) : 0);
-            int color = ContextCompat.getColor(this, on ? R.color.blue_600 : R.color.gray_500);
-            v.setTextColor(color);
-            Drawable check = ContextCompat.getDrawable(this, R.drawable.ic_check);
-            if (check != null) {
-                check = check.mutate();
-                check.setTint(ContextCompat.getColor(this, on ? R.color.blue_600 : R.color.gray_300));
-                int s = Ui.dp(this, 14);
-                check.setBounds(0, 0, s, s);
-            }
-            v.setCompoundDrawablesRelative(check, null, null, null);
-            v.setSelected(on);
-            panes[i].setVisibility(on ? View.VISIBLE : View.GONE);
-        }
+        RoomSections.bind(this,t,room.candidates.size(),myVoteCount());
         boolean done = "확정".equals(room.status);
         if (t == 3) {
             renderMessages();
         } else if (t == 2) {
             secondaryBtn.setText("후보 더 넣기");
             secondaryBtn.setOnClickListener(v -> addToCourse());
-            primaryBtn.setText(done ? "다시 확정" : "이 코스로 확정");
+            primaryBtn.setText(done ? "확정 완료" : "이 코스로 확정");
+            primaryBtn.setEnabled(!room.course.isEmpty() && !done);
             primaryBtn.setOnClickListener(v -> confirmCourse());
             renderCourse();
         } else {
             secondaryBtn.setText("장소 추가");
             secondaryBtn.setOnClickListener(v -> addPlace());
-            primaryBtn.setText(room.inRevote() ? "재투표 완료" : "투표 완료");
-            primaryBtn.setOnClickListener(v -> finishVote());
+            boolean hasCourse=!room.course.isEmpty() && !room.inRevote();
+            primaryBtn.setText(hasCourse?"일정 확인":room.inRevote()?"재투표 완료":"투표 완료");
+            primaryBtn.setEnabled(hasCourse || !room.candidates.isEmpty());
+            primaryBtn.setOnClickListener(v -> {if(hasCourse)selectTab(2);else finishVote();});
             if (t == 0) renderCandidates(); else renderMap();
         }
         sub.setText(room.date);
@@ -318,20 +307,27 @@ public class RoomActivity extends AppCompatActivity {
         candidateList.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 
-    /** "공동 1위 (3표)" 형식. 표가 없으면 안내 */
+    /** "공동 1위 · 3표" 형식. 표가 없으면 '0표' */
     static String rankLabel(RoomStore.Candidate c, List<RoomStore.Candidate> ranked) {
         int v = c.voters.size();
-        if (v == 0) return "아직 표가 없어요";
+        if (v == 0) return "0표";
         int rank = 1, same = 0;
         for (RoomStore.Candidate o : ranked) {
             if (o.voters.size() > v) rank++;
             if (o.voters.size() == v) same++;
         }
-        return (same > 1 ? "공동 " : "") + rank + "위 (" + v + "표)";
+        return (same > 1 ? "공동 " : "") + rank + "위 · " + v + "표";
+    }
+
+    private int myVoteCount() {
+        int count=0;
+        for(RoomStore.Candidate candidate:room.candidates)if(RoomStore.shownVoters(room,candidate).contains("나"))count++;
+        return count;
     }
 
     private void toggleVote(RoomStore.Candidate c) {
         if (!RoomStore.get().toggleVote(room, c)) { snack("재투표 중에는 동점인 후보만 고를 수 있어요"); return; }
+        RoomSections.updateCount(this,room.candidates.size(),myVoteCount());
         if (tab == 0) renderCandidates(); else renderMap();
     }
 
@@ -343,7 +339,7 @@ public class RoomActivity extends AppCompatActivity {
     private void addPlace() {
         List<Place> places;
         try { places = new PlaceRepository(this).getMyPlaces(); }
-        catch (Exception e) { places = new ArrayList<>(); }
+        catch (Exception e) { snack("보관함을 불러오지 못했어요. 다시 시도해 주세요."); return; }
         if (places.isEmpty()) {
             new MaterialAlertDialogBuilder(this)
                     .setTitle("보관함이 비어 있어요")
@@ -355,19 +351,15 @@ public class RoomActivity extends AppCompatActivity {
                     .setNegativeButton("닫기", null).show();
             return;
         }
-        final List<Place> list = places;
-        String[] names = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) names[i] = list.get(i).displayName() + " · " + RoomStore.shortCategory(list.get(i).category);
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("보관함에서 후보 추가")
-                .setItems(names, (d, which) -> {
-                    RoomStore.Candidate same = RoomStore.get().findSame(room, list.get(which));
-                    RoomStore.Candidate added = same == null ? RoomStore.get().addFromPlace(room, list.get(which)) : null;
-                    snack(added != null ? "후보에 추가했어요!"
-                            : "이미 후보에 있어요 · " + same.name + " (" + same.voters.size() + "표)");
-                    selectTab(0);
-                })
-                .setNegativeButton("닫기", null).show();
+        ArchiveCandidatePicker.show(this,places,p->RoomStore.get().findSame(room,p)!=null,(chosen,completion)->{
+            List<String> added=new ArrayList<>();
+            for(Place place:chosen) {
+                if(RoomStore.get().addFromPlace(room,place)!=null)added.add(place.id);
+            }
+            selectTab(0);
+            completion.finish(added,null);
+            snack(added.size()+"곳을 후보에 추가했어요.");
+        });
     }
 
     /** 후보 카드를 길게 누르면 삭제 (추가한 사람·방장만) */
@@ -430,7 +422,12 @@ public class RoomActivity extends AppCompatActivity {
             for (RoomStore.Candidate candidate : ranked) if (hasLocation(candidate)) { selectedPin = candidate.id; break; }
         }
         map.showPins(mapPins(ranked), false, selectedPin);
+        renderSelectedMapCard(ranked);
+    }
+
+    private void renderSelectedMapCard(List<RoomStore.Candidate> ranked) {
         RoomStore.Candidate c = room.candidate(selectedPin);
+        if (c == null) { mapCard.setVisibility(View.GONE); return; }
         mapCard.setVisibility(View.VISIBLE);
         mapRank.setText(rankLabel(c, ranked));
         mapName.setText(c.name);
@@ -576,18 +573,18 @@ public class RoomActivity extends AppCompatActivity {
             Set<String> shownVoters = RoomStore.shownVoters(room, c);
             boolean mine = shownVoters.contains("나");
             h.icon.setImageResource(Ui.categoryIcon(c.category));
-            h.rank.setText(revote ? "재투표 · 첫 투표 " + c.voters.size() + "표 동점" : rankLabel(c, ranked));
+            h.rank.setText(revote ? "재투표 · "+shownVoters.size()+"표" : rankLabel(c, ranked));
             h.name.setText(c.name);
-            h.meta.setText(c.category + " · " + c.area);
-            h.who.setText(revote ? (shownVoters.isEmpty() ? "아직 아무도 다시 고르지 않았어요" : shownVoters.size() + "명이 다시 골랐어요")
-                    : c.voters.isEmpty() ? (c.addedBy.equals("나") ? "내가 추가했어요" : c.addedBy + "님이 추가했어요") : c.voters.size() + "명이 골랐어요");
+            h.category.setText(c.category);
+            h.meta.setText((c.address.isEmpty()?c.area:c.address)+" · "+(c.addedBy.equals("나")?"내가 추가":c.addedBy+"님이 추가"));
+            h.who.setText(mine?"내가 투표했어요":shownVoters.isEmpty()?"":shownVoters.size()+"명이 갈래요");
             List<String> voters = new ArrayList<>(shownVoters);
-            Ui.fillStack(h.voters, voters, 20, 4);
-            h.checkIcon.setBackgroundResource(mine ? R.drawable.bg_check_on : R.drawable.bg_check_off);
+            Ui.fillStack(h.voters, voters, 20, 3);
+            CandidateCardStyle.apply(RoomActivity.this,h.itemView,mine,true);
             h.check.setContentDescription(c.name + (mine ? " 투표 취소" : "에 투표"));
             h.check.setSelected(mine);
             h.check.setOnClickListener(v -> toggleVote(c));
-            h.card.setCardElevation(Ui.dp(RoomActivity.this, mine ? 4 : 1));
+            h.card.setContentDescription(c.name+", "+h.meta.getText()+", "+h.rank.getText()+(mine?", 내가 투표함":""));
             h.itemView.setOnClickListener(v -> openCandidate(c.id));
             h.itemView.setOnLongClickListener(v -> { removeCandidate(c); return true; });
         }
@@ -597,7 +594,7 @@ public class RoomActivity extends AppCompatActivity {
         class H extends RecyclerView.ViewHolder {
             final com.google.android.material.card.MaterialCardView card;
             final ImageView icon, checkIcon;
-            final TextView rank, name, meta, who;
+            final TextView rank, name, meta, who, category;
             final LinearLayout voters;
             final View check;
             H(View v) {
@@ -605,6 +602,7 @@ public class RoomActivity extends AppCompatActivity {
                 card = (com.google.android.material.card.MaterialCardView) v;
                 icon = v.findViewById(R.id.cand_icon);
                 rank = v.findViewById(R.id.cand_rank);
+                category = v.findViewById(R.id.cand_category);
                 name = v.findViewById(R.id.cand_name);
                 meta = v.findViewById(R.id.cand_meta);
                 who = v.findViewById(R.id.cand_who);
@@ -624,6 +622,10 @@ public class RoomActivity extends AppCompatActivity {
             RoomStore.Candidate c = room.candidate(room.course.get(pos));
             if (c == null) return;
             h.no.setText(String.valueOf(pos + 1));
+            h.thumb.setImageResource(Ui.categoryIcon(c.category));
+            // 타임라인 세로선: 첫 줄은 위 조각, 마지막 줄은 아래 조각을 숨긴다
+            h.lineTop.setVisibility(pos == 0 ? View.INVISIBLE : View.VISIBLE);
+            h.lineBottom.setVisibility(pos == getItemCount() - 1 ? View.INVISIBLE : View.VISIBLE);
             h.name.setText(c.name);
             h.meta.setText(c.category + " · " + c.area);
             h.time.setText(c.time.isEmpty() ? "시간" : c.time.replace(":", " : "));
@@ -648,7 +650,8 @@ public class RoomActivity extends AppCompatActivity {
 
         class H extends RecyclerView.ViewHolder {
             final TextView no, name, meta, time;
-            final View grip;
+            final View grip, lineTop, lineBottom;
+            final ImageView thumb;
             H(View v) {
                 super(v);
                 no = v.findViewById(R.id.course_no);
@@ -656,6 +659,9 @@ public class RoomActivity extends AppCompatActivity {
                 meta = v.findViewById(R.id.course_meta);
                 time = v.findViewById(R.id.course_time);
                 grip = v.findViewById(R.id.course_grip);
+                lineTop = v.findViewById(R.id.course_line_top);
+                lineBottom = v.findViewById(R.id.course_line_bottom);
+                thumb = v.findViewById(R.id.course_thumb);
             }
         }
     }

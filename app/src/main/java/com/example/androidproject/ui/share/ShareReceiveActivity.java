@@ -68,8 +68,8 @@ public class ShareReceiveActivity extends FormActivity {
         if(sourceId==null){
             text("다른 앱의 공유 메뉴에서 ‘장소 모으기’를 선택하거나, 링크·글을 붙여 넣어 주세요.");
             input=field("공유 링크 또는 글","",R.id.source_text);input.setSingleLine(false);input.setMinLines(3);
-            button("원본 저장",R.id.source_submit,v->{try{if(input.getText().toString().trim().isEmpty()){input.setError("링크나 글을 입력해 주세요.");return;}
-                if(input.length()>100000){input.setError("100,000자 이내로 입력해 주세요.");return;}ensureSource();render();}catch(Exception e){error(e);}});
+            primary(button("원본 저장",R.id.source_submit,v->{try{if(input.getText().toString().trim().isEmpty()){input.setError("링크나 글을 입력해 주세요.");return;}
+                if(input.length()>100000){input.setError("100,000자 이내로 입력해 주세요.");return;}ensureSource();render();}catch(Exception e){error(e);}}));
             button("캡처 한 장 선택",R.id.source_image,v->pick.launch(new String[]{"image/*"}));return;
         }
         try{
@@ -80,7 +80,17 @@ public class ShareReceiveActivity extends FormActivity {
             }
             rendered=stamp(s);
             text("상태 · "+s.status).setId(R.id.source_status);
-            text("자동 분석 서버는 아직 연결 전이에요. 지금은 원본을 저장하고 장소를 직접 확인할 수 있어요.");
+            ShareTextParser.Guess guess=ShareTextParser.parse(s.text);
+            if(s.placeId.isEmpty()&&guess.found()){
+                // 공유 글에서 찾은 장소를 먼저 보여 주고, 버튼 하나로 확인 화면에 채워 넘긴다
+                title(guess.name.isEmpty()?"주소를 찾았어요":guess.name);
+                if(!guess.address.isEmpty())text(guess.address);
+                text("공유한 글에서 찾은 장소예요. 맞는지 확인만 하면 보관돼요.");
+            }else if(s.placeId.isEmpty()){
+                text(s.text.trim().isEmpty()||!s.imageFile.isEmpty()&&s.url.isEmpty()&&s.text.trim().length()<10
+                        ?"캡처에서는 아직 장소를 자동으로 찾지 못해요. 상호와 주소를 직접 입력해 주세요."
+                        :"글에서 장소를 찾지 못했어요. 상호와 주소를 직접 입력해 주세요.");
+            }
             if(!s.text.isEmpty()){TextView raw=text(s.text);raw.setTextIsSelectable(true);}
             if(!s.error.isEmpty())text(s.error);
             if(!s.imageFile.isEmpty()){
@@ -101,7 +111,7 @@ public class ShareReceiveActivity extends FormActivity {
             }
             if(!s.url.isEmpty())button("원본 링크 열기",android.view.View.generateViewId(),v->openUrl(s.url));
             if(!s.status.equals("원본 저장 중")){
-                button("장소 직접 확인·연결",R.id.source_confirm,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId).putExtra("place_id",s.placeId)));
+                primary(button(s.placeId.isEmpty()&&guess.found()?"확인하고 보관하기":"장소 직접 확인·연결",R.id.source_confirm,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId).putExtra("place_id",s.placeId))));
                 button(s.imageFile.isEmpty()?"캡처 다시 선택":"캡처 바꾸기",R.id.source_image,v->pick.launch(new String[]{"image/*"}));
             }
             button("개인 보관함 보기",android.view.View.generateViewId(),v->{startActivity(new Intent(this,ArchiveActivity.class));finish();});

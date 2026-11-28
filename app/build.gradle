@@ -10,6 +10,8 @@ def teamUrl = localConfig.getProperty('TEAM_API_URL', '').trim().replaceAll('/+$
 // A separate verification APK may use a disposable local API without editing private settings.
 def verificationApiUrl = project.hasProperty('verificationInstall') ? project.findProperty('verificationApiUrl') : null
 if (verificationApiUrl) teamUrl = verificationApiUrl.toString().trim().replaceAll('/+$', '')
+// Isolated visual checks can use local sample rooms without contacting the team server.
+if (project.hasProperty('verificationInstall') && project.hasProperty('verificationLocalUi')) teamUrl = ''
 def javaString = { value -> groovy.json.JsonOutput.toJson(value) }
 
 
@@ -46,6 +48,8 @@ android {
 
 dependencies {
     implementation 'com.naver.maps:map-sdk:3.24.0'
+    // 지도 현재 위치 (네이버 FusedLocationSource가 사용)
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
     androidTestImplementation 'androidx.test:runner:1.5.2'
     androidTestImplementation 'junit:junit:4.13.2'
     implementation 'androidx.appcompat:appcompat:1.7.0'

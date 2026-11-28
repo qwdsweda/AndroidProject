@@ -1,10 +1,11 @@
 # Add these lines to your EXISTING local.properties. Preserve sdk.dir.
 # NAVER Cloud > Maps > Authentication > Key ID
-NAVER_MAP_KEY_ID=
+NAVER_MAP_KEY_ID=8cuq4eo4kw
 # Android emulator: host Mac loopback
 PLACE_SEARCH_BASE_URL=http://10.0.2.2:8765
 # USB device: adb reverse tcp:8765 tcp:8765, then use http://127.0.0.1:8765
 
 # Shared team room UI (debug build); see RUNPOD_TEAM.md.
 # TEAM_API_URL=https://xahkhxtvsgfuupykjupq.supabase.co/functions/v1/moa-api
-# MOA_TEAM_KEY=<team-test-key-only>
+# MOA_TEAM_KEY=c8e5c9a168534f8d9f56f7836414d1530dcb3f1d1fd9ebcc
+

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 지도 위 컨트롤: 위쪽 떠 있는 바 바로 아래에 둔다 (위쪽 여백은 MapControls가 바 높이에 맞춰 바꿈).
+     왼쪽 축척, 오른쪽 현재 위치 + 확대·축소. 빈 곳 터치는 지도로 넘어간다. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/map_controls"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:clipToPadding="false"
+    android:paddingStart="12dp"
+    android:paddingTop="88dp"
+    android:paddingEnd="12dp">
+
+    <com.naver.maps.map.widget.ScaleBarView
+        android:id="@+id/map_scale_bar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="4dp"
+        android:layout_marginTop="6dp" />
+
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <com.naver.maps.map.widget.LocationButtonView
+            android:id="@+id/map_location"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="현재 위치로 이동" />
+
+        <com.naver.maps.map.widget.ZoomControlView
+            android:id="@+id/map_zoom"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" />
+    </LinearLayout>
+</FrameLayout>

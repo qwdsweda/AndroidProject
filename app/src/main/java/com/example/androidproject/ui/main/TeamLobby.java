@@ -25,25 +25,33 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private final TeamCalls edits=new TeamCalls();
     private JSONArray rooms=new JSONArray();
     private boolean ready=false;
+    private boolean refreshing;
     private int generation;
 
     TeamLobby(MainActivity home,RecyclerView list){
         this.home=home; this.list=list;
         api=new RoomApi(home);
         status=home.findViewById(R.id.main_rooms_empty);
-        status.setOnClickListener(v->refresh());
+        home.findViewById(R.id.main_rooms_retry).setOnClickListener(v->refresh());
         list.setAdapter(this);
     }
     private void controls(boolean on){
         home.findViewById(R.id.main_create).setEnabled(on);
         home.findViewById(R.id.main_join).setEnabled(on);
     }
-    private void status(String message) {
-        status.setText(message);status.setVisibility(View.VISIBLE);list.setVisibility(View.GONE);
+    private void status(String title,String message,boolean loading,boolean retry) {
+        ((TextView)home.findViewById(R.id.main_rooms_state_title)).setText(title);
+        status.setText(message);status.setVisibility(View.VISIBLE);
+        home.findViewById(R.id.main_rooms_state).setVisibility(View.VISIBLE);
+        home.findViewById(R.id.main_rooms_loading).setVisibility(loading?View.VISIBLE:View.GONE);
+        home.findViewById(R.id.main_rooms_retry).setVisibility(retry?View.VISIBLE:View.GONE);
+        list.setVisibility(View.GONE);
     }
     void refresh(){
+        if(refreshing)return;
+        refreshing=true;
         final int attempt=++generation;
-        ready=false;controls(false);status("참여한 약속을 불러오는 중…");
+        ready=false;controls(false);status("참여한 약속을 불러오는 중…","잠시만 기다려 주세요.",true,false);
         String name=new UserPrefs(home).getNickname();
         api.connect(name,TeamCalls.callback(me -> {
             if(attempt!=generation)return;
@@ -56,14 +64,27 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         if(attempt!=generation)return;
         api.request("GET","/v1/rooms",null,null,TeamCalls.callback(result->{
             if(attempt!=generation)return;
-            rooms=result.optJSONArray("items"); if(rooms==null)rooms=new JSONArray();
-            ready=true;controls(true);notifyDataSetChanged();
-            if(rooms.length()==0)status("참여한 약속이 없어요. 약속을 만들거나 코드로 참여해 보세요.");
-            else { status.setVisibility(View.GONE);list.setVisibility(View.VISIBLE); }
+            rooms=sortByDate(result.optJSONArray("items"));
+            refreshing=false;ready=true;controls(true);notifyDataSetChanged();
+            if(rooms.length()==0)status("참여한 약속이 없어요.","약속을 만들거나 코드로 참여해 보세요.",false,false);
+            else { home.findViewById(R.id.main_rooms_state).setVisibility(View.GONE);status.setVisibility(View.GONE);list.setVisibility(View.VISIBLE); }
         },e->connectionError(attempt,e)));
     }
+    /** 다가오는 약속은 가까운 순, 지난 약속은 그 뒤에 최근 순 */
+    private static JSONArray sortByDate(JSONArray items){
+        java.util.List<JSONObject> up=new java.util.ArrayList<>(),past=new java.util.ArrayList<>();
+        if(items!=null)for(int i=0;i<items.length();i++){JSONObject r=items.optJSONObject(i);if(r==null)continue;
+            long t=r.optLong("appointmentAtMillis");(t<=0||com.example.androidproject.common.Ui.daysFromToday(t)>=0?up:past).add(r);}
+        java.util.Collections.sort(up,(a,b)->Long.compare(a.optLong("appointmentAtMillis"),b.optLong("appointmentAtMillis")));
+        java.util.Collections.sort(past,(a,b)->Long.compare(b.optLong("appointmentAtMillis"),a.optLong("appointmentAtMillis")));
+        JSONArray out=new JSONArray();for(JSONObject r:up)out.put(r);for(JSONObject r:past)out.put(r);return out;
+    }
     private void connectionError(int attempt,Exception e){
-        if(attempt==generation){ status(TeamCalls.message(e)+"\n눌러서 다시 연결"); controls(false); }
+        if(attempt==generation){
+            refreshing=false;
+            status("약속을 불러오지 못했어요",TeamCalls.message(e),false,true);
+            controls(false);
+        }
     }
     void create(String name,long time){ submit("/v1/rooms", TeamCalls.body("name",name,"appointmentAtMillis",time)); }
     void join(String code){ submit("/v1/rooms/join",TeamCalls.body("code",code)); }
@@ -87,11 +108,20 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     }
     @Override public void onBindViewHolder(@NonNull Card card,int i){
         JSONObject r=rooms.optJSONObject(i);View v=card.itemView;
+        long when=r.optLong("appointmentAtMillis");
         ((TextView)v.findViewById(R.id.room_name)).setText(r.optString("name"));
-        ((TextView)v.findViewById(R.id.room_status)).setText(r.optString("status"));
-        ((TextView)v.findViewById(R.id.room_meta)).setText(RoomStore.formatAppointment(r.optLong("appointmentAtMillis"))
-                +"\n"+r.optInt("memberCount")+"명 참여 · 후보 "+r.optInt("candidateCount")+"곳");
-        v.findViewById(R.id.room_members).setVisibility(View.GONE);
+        boolean confirmed="확정".equals(r.optString("status"));
+        java.util.Calendar c=java.util.Calendar.getInstance();c.setTimeInMillis(when);
+        String time=when>0?com.example.androidproject.common.AppPickers.formatKorean(c.get(java.util.Calendar.HOUR_OF_DAY),c.get(java.util.Calendar.MINUTE)):"시간 미정";
+        ((TextView)v.findViewById(R.id.room_meta)).setText(time+" · "+r.optInt("memberCount")+"명 · 후보 "+r.optInt("candidateCount")+"곳");
+        com.example.androidproject.common.Ui.bindDateBadge(v,when,confirmed);
+        boolean upcoming=when>0&&com.example.androidproject.common.Ui.daysFromToday(when)>=0;
+        com.example.androidproject.common.Ui.highlightDday(v,i==0&&upcoming);
+        // 서버 목록에는 내 투표 여부가 없어서, 재투표만 할 일로 보여 준다
+        TextView action=v.findViewById(R.id.room_action);
+        boolean revote=upcoming&&"재투표 중".equals(r.optString("status"));
+        action.setText(revote?"재투표해 주세요":"");action.setVisibility(revote?View.VISIBLE:View.GONE);
+        v.findViewById(R.id.room_divider).setVisibility(i==rooms.length()-1?View.INVISIBLE:View.VISIBLE);
         v.setOnClickListener(hit->open(r));
     }
     @Override public int getItemCount(){return rooms.length();}
