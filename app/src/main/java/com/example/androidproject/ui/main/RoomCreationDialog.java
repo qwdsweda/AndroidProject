@@ -56,8 +56,10 @@ final class RoomCreationDialog {
         dialog.setContentView(form);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT);
-            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
+        // 화면 전체 창이라 상태바·내비게이션바·키보드 높이만큼 안쪽 여백을 준다 (뒤로가기가 시계와 겹치지 않게)
+        com.example.androidproject.common.InsetsHelper.applySystemBars(form);
+        androidx.core.view.ViewCompat.requestApplyInsets(form);
         form.findViewById(R.id.create_room_back).setOnClickListener(v -> dialog.dismiss());
         form.findViewById(android.R.id.button1).setOnClickListener(v -> {
             String value = RoomStore.trimWhitespace(name.getText().toString());
