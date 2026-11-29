@@ -12,9 +12,10 @@ from postgres_store import PostgresStore
 
 TABLES = {
     'users': 'id,nickname,token_hash,expires',
+    'session_refresh': 'user_id,token_hash,expires',
     'rooms': 'id,code,doc',
     'members': 'room_id,user_id',
-    'messages': 'seq,room_id,candidate_id,user_id,nickname,body,created',
+    'messages': 'seq,room_id,candidate_id,user_id,nickname,body,created,kind',
     'visit_decisions': 'user_id,room_id,decided_at,doc',
     'requests': 'user_id,request_id,fingerprint,result',
 }
@@ -24,7 +25,7 @@ def migrate(source, dsn):
     uri = Path(source).resolve(strict=True).as_uri() + '?mode=ro'
     store = PostgresStore(dsn)
     if not store.ready():
-        raise ValueError('Apply migrations 001 through 003 first')
+        raise ValueError('Apply migrations 001 through 004 first')
     with closing(sqlite3.connect(uri, uri=True)) as old, store.connect() as db:
         old.execute('BEGIN')
         store.begin(db, True)
@@ -36,10 +37,12 @@ def migrate(source, dsn):
                     raise ValueError('Destination must be empty')
             counts = {}
             for table, columns in TABLES.items():
-                if table == 'visit_decisions' and not old.execute(
+                if table in ('visit_decisions', 'session_refresh') and not old.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                     counts[table] = 0
                     continue
+                if table == 'messages' and 'kind' not in {r[1] for r in old.execute('PRAGMA table_info(messages)')}:
+                    columns = columns.removesuffix(',kind')
                 n = 0
                 for row in old.execute(f'SELECT {columns} FROM {table} ORDER BY rowid'):
                     db.execute(f'INSERT INTO {table} ({columns}) VALUES (' + ','.join('?' for _ in row) + ')', row)

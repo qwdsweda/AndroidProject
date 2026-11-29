@@ -22,7 +22,7 @@ def create_app():
         raise RuntimeError('Set a random MOA_ORIGIN_SECRET (32+ characters)')
     # Probe once per worker instance. Never silently start an empty SQLite database.
     if not store.ready():
-        raise RuntimeError('Apply PostgreSQL migrations 001 through 003 before starting the worker')
+        raise RuntimeError('Apply PostgreSQL migrations 001 through 004 before starting the worker')
     buckets = {'search': deque(), 'api': deque(), 'sessions': deque()}
     lock = Lock()
 
@@ -42,7 +42,7 @@ def create_app():
             return {'status': 'ok'}
         if not hmac.compare_digest(env.get('HTTP_X_MOA_ORIGIN', '').encode(), key):
             raise ApiError(403, 'FORBIDDEN', 'Gateway required')
-        query = {k: v[0] for k, v in parse_qs(env.get('QUERY_STRING',''), max_num_fields=16).items()}
+        query = {k: v[0] for k, v in parse_qs(env.get('QUERY_STRING',''), max_num_fields=16, keep_blank_values=True).items()}
         if path == '/v1/places/search' and method == 'GET':
             term = query.get('query','').strip()
             if not 1 <= len(term) <= 100 or any(ord(c) < 32 for c in term):
@@ -50,7 +50,7 @@ def create_app():
             limit('search', 60)
             return {'items': search_naver(term)}
         limit('api', 600)
-        if path == '/v1/sessions':
+        if method == 'POST' and path in ('/v1/sessions', '/v1/session'):
             limit('sessions', 30)
         size = int(env.get('CONTENT_LENGTH') or 0)
         if not 0 <= size <= 65536:

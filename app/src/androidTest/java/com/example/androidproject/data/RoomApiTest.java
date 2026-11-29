@@ -31,8 +31,9 @@ public class RoomApiTest {
             b.requestBlocking("POST",root+"/messages",body,key);
             room=a.requestBlocking("GET",root,null,null);
             assertEquals(2,room.getJSONArray("members").length());
-            assertEquals(1,room.getJSONArray("messages").length());
-            assertEquals(b.userId(),room.getJSONArray("messages").getJSONObject(0).getString("authorId"));
+            assertEquals(2,room.getJSONArray("messages").length());
+            assertEquals("system",room.getJSONArray("messages").getJSONObject(0).getString("type"));
+            assertEquals(b.userId(),room.getJSONArray("messages").getJSONObject(1).getString("authorId"));
             assertEquals(1,room.getJSONArray("candidates").getJSONObject(0).getJSONArray("voters").length());
             try(RoomApi again=new RoomApi(context,testBase,namespace)) {
                 again.connectBlocking("ignored");assertEquals(a.userId(),again.userId());
