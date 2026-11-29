@@ -213,4 +213,14 @@
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
     </style>
+    <!-- 첫 실행 안내 그림의 공유 시트 앱 아이콘 한 칸 -->
+    <style name="IntroShareApp">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:gravity">center_horizontal</item>
+        <item name="android:drawablePadding">6dp</item>
+        <item name="android:textColor">@color/gray_500</item>
+        <item name="android:textSize">11sp</item>
+    </style>
 </resources>

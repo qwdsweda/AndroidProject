@@ -34,6 +34,25 @@ public class StartActivity extends AppCompatActivity {
         }
 
         EdgeToEdge.enable(this);
+        if (savedInstanceState == null) showIntro(); else showNickname();
+    }
+
+    /** 첫 실행 안내 (시안 V6Intro): 공유 → 모아밥으로 장소를 모으는 법만 보여 주고 닉네임 화면으로 */
+    private void showIntro() {
+        setContentView(R.layout.activity_intro);
+        InsetsHelper.applySystemBars(findViewById(R.id.intro_root));
+        android.text.SpannableStringBuilder body = new android.text.SpannableStringBuilder("인스타·네이버지도에서 ");
+        int from = body.length();
+        body.append("공유 → 모아밥");
+        body.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), from, body.length(), 0);
+        body.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.gray_900)), from, body.length(), 0);
+        body.append("을 누르면 장소를 찾아 보관함에 넣어 줘요");
+        ((android.widget.TextView) findViewById(R.id.intro_body)).setText(body);
+        findViewById(R.id.intro_next).setOnClickListener(v -> showNickname());
+        findViewById(R.id.intro_skip).setOnClickListener(v -> showNickname());
+    }
+
+    private void showNickname() {
         setContentView(R.layout.activity_start);
         InsetsHelper.applySystemBars(findViewById(R.id.start_root));
 

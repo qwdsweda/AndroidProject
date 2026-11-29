@@ -80,7 +80,7 @@ public class PlaceMapActivity extends AppCompatActivity {
             if(id==EditorInfo.IME_ACTION_SEARCH){search(false);return true;}return false;
         });
         message("가고 싶은 장소를 찾아보세요",22);
-        message("가게를 누르면 실제 검색 결과의 상호·주소·업종을 확인하고 보관할 수 있어요.",14);
+        message("장소를 누르면 실제 검색 결과의 상호·주소·업종을 확인하고 보관할 수 있어요.",14);
         if(state!=null) {
             query.setText(state.getString("query",""));
             if(state.containsKey("tapLat")) tapped=new LatLng(state.getDouble("tapLat"),state.getDouble("tapLng"));
@@ -111,7 +111,7 @@ public class PlaceMapActivity extends AppCompatActivity {
                     String name=symbol.getCaption().trim();
                     if(name.isEmpty()) {
                         cancelSearch(); preparePanel(156,BottomSheetBehavior.STATE_COLLAPSED);
-                        message("이 아이콘에는 이름이 없어요. 검색창에 가게 이름을 입력해 주세요.",16);
+                        message("이 아이콘에는 이름이 없어요. 검색창에 장소 이름을 입력해 주세요.",16);
                     } else { query.setText(name); search(true); }
                     return true;
                 });
@@ -152,7 +152,7 @@ public class PlaceMapActivity extends AppCompatActivity {
     }
     private void search(boolean fromSymbol) {
         String text=query.getText().toString().trim();
-        if(text.isEmpty()) { query.setError("가게 이름이나 지역을 입력해 주세요.");return; }
+        if(text.isEmpty()) { query.setError("장소 이름이나 지역을 입력해 주세요.");return; }
         if(!fromSymbol) tapped=null;
         cancelSearch(); final int version=requestVersion;
         final LatLng reference=tapped;
@@ -187,7 +187,7 @@ public class PlaceMapActivity extends AppCompatActivity {
             message("검색창에 동네나 지점명을 함께 입력해 보세요. 예: 성수동 카페 이름",14);return;
         }
         message("주소를 확인하고 선택해 주세요",20);
-        message(reference==null?"같은 이름의 다른 지점일 수 있어요.":"누른 위치에서 가까운 순서예요. 거리만으로 같은 가게라고 확정하지 않아요.",14);
+        message(reference==null?"같은 이름의 다른 지점일 수 있어요.":"누른 위치에서 가까운 순서예요. 거리만으로 같은 장소라고 확정하지 않아요.",14);
         for(PlaceSearchResult place:results) {
             String distance=reference==null?"":String.format(Locale.KOREA," · %.0fm",place.distanceTo(reference.latitude,reference.longitude));
             action(place.name+"\n"+place.address+"\n"+place.category+distance,false,()->showPlace(place));
