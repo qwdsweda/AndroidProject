@@ -25,8 +25,8 @@ public class PlaceEditActivity extends FormActivity {
             sourceId=getIntent().getStringExtra("source_id");
             // 새 장소 + 공유 원본이 있으면: 공유 글에서 찾은 상호·주소를 먼저 채워 두고 확인만 받는다
             ShareTextParser.Guess guess=new ShareTextParser.Guess();
-            if(original==null&&sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)guess=ShareTextParser.parse(raw.text);}
-            text(guess.found()?"공유한 글에서 상호·주소를 미리 채웠어요. 맞는지 확인만 해 주세요."
+            if(original==null&&sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)guess=ShareTextParser.parseSource(raw.text,raw.analysis);}
+            text(guess.found()?"공유 글·캡처에서 상호·주소를 미리 채웠어요. 맞는지 확인만 해 주세요."
                     :"상호·지점·주소를 확인해 주세요.");
             name=field("상호 (필수)",original==null?guess.name:original.name,R.id.edit_name);
             name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});

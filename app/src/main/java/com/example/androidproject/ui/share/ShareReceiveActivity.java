@@ -84,12 +84,15 @@ public class ShareReceiveActivity extends FormActivity {
             rendered=stamp(s);
             text("상태 · "+s.status).setId(R.id.source_status);
             // 서버 없이 쓸 때: 네이버지도·카카오맵 공유 글에서 상호·주소를 바로 읽어 확인 화면에 채운다 (ShareTextParser)
-            ShareTextParser.Guess guess=com.example.androidproject.BuildConfig.TEAM_MODE?new ShareTextParser.Guess():ShareTextParser.parse(s.text);
+            // 캡처는 서버 없이도 폰에서 OCR로 읽고(state=local), 그 글자로 추정한다
+            ShareTextParser.Guess guess=ShareTextParser.parseSource(s.text,s.analysis);
             boolean quick=s.placeId.isEmpty()&&guess.found();
             if(quick){
+                boolean fromOcr=s.analysis!=null&&!ShareTextParser.parse(s.text).found();
                 title(guess.name.isEmpty()?"주소를 찾았어요":guess.name);
                 if(!guess.address.isEmpty())text(guess.address);
-                text("공유한 글에서 찾은 장소예요. 맞는지 확인만 하면 보관돼요.");
+                text(fromOcr?"캡처에서 읽은 글자로 찾은 장소예요. 맞는지 확인만 하면 보관돼요."
+                        :"공유한 글에서 찾은 장소예요. 맞는지 확인만 하면 보관돼요.");
             }
             if(s.placeId.isEmpty()) text("장소 찾기를 누르면 공유 글과 캡처에서 읽은 글자로 네이버 장소를 검색해요. 이미지는 기기에 보관해요.");
             if(!s.text.isEmpty()){TextView raw=text(s.text);raw.setTextIsSelectable(true);}
@@ -129,6 +132,9 @@ public class ShareReceiveActivity extends FormActivity {
             if(state.equals("choose_mention")) text("여러 가게가 있어요. 저장할 가게를 골라 주세요.");
             else if(state.equals("matched")) text("상호와 주소가 일치해요. 아래 장소를 눌러 저장해 주세요.");
             else if(state.equals("review")) text("네이버 검색 결과예요. 지점명과 주소를 확인해 주세요.");
+            else if(state.equals("local")) text(ShareTextParser.parseSource(source.text,result).found()
+                    ?"서버 없이 캡처 글자만 읽었어요. 위 장소가 맞으면 ‘확인하고 보관하기’를 눌러 주세요."
+                    :"캡처 글자는 읽었지만 상호·주소를 찾지 못했어요. ‘식별에 사용한 글 보기’로 확인하고 직접 입력해 주세요.");
             else if(result.optBoolean("mapLinkOnly"))
                 text("지도 링크에서 가게 이름을 읽지 못했어요. 원본 링크를 열어 네이버지도에서 ‘공유 → 모아밥’을 누르면 상호와 주소가 함께 전달돼요.");
             else text("가게를 특정하지 못했어요. 상호나 주소를 입력하거나 캡처를 추가해 주세요.");
@@ -205,6 +211,8 @@ public class ShareReceiveActivity extends FormActivity {
                 SharedSource latest=repo.find(id);String previous=latest.imageFile;latest.imageFile=target.getName();latest.error="";latest.analysis=null;
                 latest.status=latest.placeId.isEmpty()?"확인 필요":"직접 확인 완료";repo.save(latest);
                 if(!previous.isEmpty())new File(dir,previous).delete();
+                // 캡처를 고르면 바로 폰에서 글자를 읽는다 (서버가 켜져 있으면 네이버 후보까지, 꺼져 있으면 OCR 추정만)
+                if(latest.placeId.isEmpty())SourceAnalysis.start(app,latest,"");
             }catch(Exception e){
                 temporary.delete();target.delete();
                 try{SharedSource latest=repo.find(id);latest.status="저장 실패";latest.error=e.getMessage()==null?"이미지를 읽지 못했어요. 다시 선택해 주세요.":e.getMessage();repo.save(latest);}catch(Exception ignored){/* UI also shows read failures without dropping raw text. */}
