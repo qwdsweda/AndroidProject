@@ -182,7 +182,10 @@ public final class SharedRoomActivity extends AppCompatActivity {
         if(room==null){label(R.id.room_title,"공유 약속방");return;}
         label(R.id.room_title,room.optString("name")); label(R.id.room_compact_title,room.optString("name"));
         List<String> members=names();
-        label(R.id.room_sub,RoomStore.formatAppointment(room.optLong("appointmentAtMillis"))+" · "+members.size()+"명");
+        List<String> plain=new ArrayList<>();JSONArray ms=array("members");
+        for(int i=0;i<ms.length();i++)plain.add(ms.optJSONObject(i).optString("nickname"));
+        // 인원 수 대신 이름으로 (네 명까지, 넘으면 '외 N명')
+        label(R.id.room_sub,RoomStore.formatAppointment(room.optLong("appointmentAtMillis"))+" · "+Ui.people(plain,null,4));
         RoomSections.messageDot(this,"team:"+path,array("messages").length(),tab==3);label(R.id.room_member_count,members.size()+"명 참여");Ui.fillStack(findViewById(R.id.room_members),members,22,3);
         visible(R.id.room_messages_empty,array("messages").length()==0);visible(R.id.room_empty,array("candidates").length()==0);
         label(R.id.action_secondary,tab==2?"후보 보기":"장소 추가");

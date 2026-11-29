@@ -131,17 +131,20 @@ public final class Ui {
     }
 
     /** 같이 가는 사람: 3명까지 이름, 넘으면 "외 N명". "나"는 내 닉네임으로 바꾼다 */
-    public static String people(List<String> names, String me) {
+    public static String people(List<String> names, String me) { return people(names, me, 3); }
+
+    /** 이름을 max 명까지 띄어쓰기로 잇고, 넘으면 "외 N명" */
+    public static String people(List<String> names, String me, int max) {
         StringBuilder out = new StringBuilder();
         int shown = 0;
         for (String n : names) {
-            if (shown == 3) break;
+            if (shown == max) break;
             String name = "나".equals(n) && me != null && !me.isEmpty() ? me : n;
             if (shown > 0) out.append(' ');
             out.append(name);
             shown++;
         }
-        if (names.size() > 3) out.append(" 외 ").append(names.size() - 3).append("명");
+        if (names.size() > max) out.append(" 외 ").append(names.size() - max).append("명");
         return out.toString();
     }
 
