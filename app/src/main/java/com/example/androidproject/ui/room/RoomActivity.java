@@ -565,7 +565,9 @@ public class RoomActivity extends AppCompatActivity {
             return new H(LayoutInflater.from(parent.getContext()).inflate(
                     type == 1 ? R.layout.item_bubble_mine : R.layout.item_bubble_other, parent, false));
         }
-        @Override public void onBindViewHolder(@NonNull H holder, int position) { CommentViews.bind(holder.itemView, room.messages.get(position)); }
+        @Override public void onBindViewHolder(@NonNull H holder, int position) {
+            CommentViews.bind(holder.itemView, room.messages.get(position), position > 0 ? room.messages.get(position - 1) : null);
+        }
         @Override public int getItemCount() { return room.messages.size(); }
         class H extends RecyclerView.ViewHolder { H(View view) { super(view); } }
     }
