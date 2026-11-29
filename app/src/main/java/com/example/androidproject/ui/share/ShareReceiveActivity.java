@@ -475,16 +475,56 @@ public class ShareReceiveActivity extends FormActivity {
         LinearLayout.LayoutParams ql=new LinearLayout.LayoutParams(0,-2,1f);ql.leftMargin=dp(8);row.addView(q,ql);
         MaterialButton go=new MaterialButton(this);go.setText("찾기");go.setMinHeight(dp(40));go.setMinimumHeight(dp(40));
         go.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.white)));go.setTextColor(getColor(R.color.gray_700));
+        // 결과는 화면을 바꾸지 않고 검색창 바로 아래에 (그냥 지도 검색이라 '찾는 중' 화면까지 갈 필요 없음)
+        LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
         View.OnClickListener search=v->{
             String text=q.getText().toString().trim();
             if(text.isEmpty()||text.length()>100){q.setError("장소 이름이나 주소를 100자 이내로 적어 주세요.");return;}
-            pickingOther=false;chosen=0;analyze(s,text);
+            hideKeyboard(q);
+            inlineSearch(s,text,results);
         };
         go.setOnClickListener(search);
         q.setOnEditorActionListener((v,action,e)->{if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;search.onClick(v);return true;});
         row.addView(go,new LinearLayout.LayoutParams(-2,-2));
         row.setMinimumHeight(dp(52));
         add(row,20);
+        add(results,4);
+    }
+
+    private int searchGeneration;
+    /** 검색창 아래에 지도 검색 결과를 바로 보여 주고, 고르면 보관함에 저장 + 이 자료와 연결 */
+    private void inlineSearch(SharedSource s,String text,LinearLayout results){
+        int generation=++searchGeneration;
+        results.removeAllViews();
+        TextView wait=small("찾는 중…",R.color.gray_500);wait.setPadding(dp(4),dp(10),0,dp(4));results.addView(wait);
+        new Thread(()->{
+            java.util.List<com.example.androidproject.data.PlaceSearchResult> found=null;String failure=null;
+            try{found=new com.example.androidproject.data.PlaceSearchClient().search(text);}
+            catch(Exception e){failure=e.getMessage()==null?"검색하지 못했어요. 잠시 후 다시 시도해 주세요.":e.getMessage();}
+            final java.util.List<com.example.androidproject.data.PlaceSearchResult> list=found;final String error=failure;
+            runOnUiThread(()->{
+                if(isFinishing()||generation!=searchGeneration)return;
+                results.removeAllViews();
+                if(error!=null||list==null||list.isEmpty()){
+                    TextView none=small(error!=null?error:"‘"+text+"’로 찾은 장소가 없어요. 다른 이름이나 주소로 찾아보세요.",R.color.gray_500);
+                    none.setPadding(dp(4),dp(10),0,dp(4));results.addView(none);return;
+                }
+                for(int i=0;i<Math.min(5,list.size());i++){
+                    com.example.androidproject.data.PlaceSearchResult r=list.get(i);
+                    View c=choice(r.name,(r.category.isEmpty()?"":r.category+" · ")+r.address,false,v->{
+                        try{Place saved=new PlaceRepository(this).saveSearchResult(r.toPlace());link(s,saved);render();}
+                        catch(Exception e){error(e);}
+                    });
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
+                    results.addView(c,lp);
+                }
+            });
+        }).start();
+    }
+
+    private void hideKeyboard(View v){
+        android.view.inputmethod.InputMethodManager im=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        if(im!=null)im.hideSoftInputFromWindow(v.getWindowToken(),0);
     }
 
     /** 이 지도 링크로 전에 저장한 장소가 있으면 바로 연결 */
