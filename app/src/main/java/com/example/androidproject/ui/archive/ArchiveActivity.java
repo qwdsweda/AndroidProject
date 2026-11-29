@@ -342,6 +342,18 @@ public class ArchiveActivity extends AppCompatActivity {
         map.showPlaces(mapPlaces, selectedPlace, "");
         if (opening || sheetBehavior.getState() == BottomSheetBehavior.STATE_COLLAPSED)
             sheetBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
+        // 목록에서 고른 장소로 지도를 옮긴다. 시트가 올라가 지도 보이는 영역이 바뀐 뒤에 한 번 더 맞춘다
+        if (place.hasCoordinates()) {
+            if (!map.focusOnPin(place.id)) {
+                // 지금 거르기 목록에 없는 장소(예: 다른 화면에서 연 경우)도 핀을 그려서 보여 준다
+                List<Place> withIt = new ArrayList<>(mapPlaces);
+                withIt.add(place);
+                map.showPlaces(withIt, place.id, "");
+                map.focusOnPin(place.id);
+            }
+            String id = place.id;
+            sheet.postDelayed(() -> { if (id.equals(detailPlace)) map.focusOnPin(id); }, 350);
+        }
         collapseSheet.setEnabled(true);
     }
 
