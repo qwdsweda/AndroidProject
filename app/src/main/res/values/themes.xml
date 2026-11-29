@@ -239,4 +239,20 @@
         <item name="android:clickable">true</item>
         <item name="android:focusable">true</item>
     </style>
+    <!-- 마이 탭 설정 카드의 한 줄: 왼쪽 아이콘 · 글자 · 오른쪽 화살표 -->
+    <style name="MyRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:drawablePadding">12dp</item>
+        <item name="android:drawableTint">@color/gray_500</item>
+        <item name="android:drawableEnd">@drawable/ic_right_small</item>
+        <item name="android:textColor">@color/gray_900</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:background">?attr/selectableItemBackground</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
 </resources>

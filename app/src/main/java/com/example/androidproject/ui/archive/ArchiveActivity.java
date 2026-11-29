@@ -100,7 +100,10 @@ public class ArchiveActivity extends AppCompatActivity {
         toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         if (getIntent().getBooleanExtra(EXTRA_FROM_TAB, false)) toolbar.setNavigationIcon(null);
         findViewById(R.id.archive_nav_rooms).setOnClickListener(v -> openRoomsTab(false));
-        findViewById(R.id.archive_nav_my).setOnClickListener(v -> openRoomsTab(true));
+        findViewById(R.id.archive_nav_my).setOnClickListener(v -> {
+            startActivity(new Intent(this, com.example.androidproject.ui.my.MyActivity.class));
+            finish(); overridePendingTransition(0, 0);
+        });
         toolbar.inflateMenu(R.menu.archive_menu);
         if (com.example.androidproject.BuildConfig.DEBUG) {
             toolbar.getMenu().add(0, 7001, 1, "테스트: 예시 장소 추가");

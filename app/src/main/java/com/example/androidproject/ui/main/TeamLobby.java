@@ -46,7 +46,8 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         // 지난번에 받은 목록을 먼저 보여 주고, 서버 응답이 오면 바꾼다
         try{
             JSONArray cached=new JSONArray(home.getSharedPreferences(CACHE,android.content.Context.MODE_PRIVATE).getString("rooms","[]"));
-            if(cached.length()>0){rooms=sortByDate(cached);shown=true;showList();}
+            JSONArray next=upcoming(cached);
+            if(next.length()>0){rooms=next;shown=true;showList();}
         }catch(Exception ignored){/* 캐시가 깨졌으면 그냥 서버에서 받는다 */}
     }
     private void showList(){
@@ -100,13 +101,23 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         api.request("GET","/v1/rooms",null,null,TeamCalls.callback(result->{
             if(attempt!=generation)return;
             JSONArray items=result.optJSONArray("items");
-            rooms=sortByDate(items);loadedAt=System.currentTimeMillis();
+            // 홈에는 다가오는 약속만 (지난 약속은 마이 → 지난 약속에서, 저장해 둔 전체 목록으로)
+            rooms=upcoming(items);loadedAt=System.currentTimeMillis();
             home.getSharedPreferences(CACHE,android.content.Context.MODE_PRIVATE).edit()
                     .putString("rooms",items==null?"[]":items.toString()).apply();
             refreshing=false;ready=true;controls(true);notifyDataSetChanged();visits.refresh();
-            if(rooms.length()==0){shown=false;status("참여한 약속이 없어요.","약속을 만들거나 코드로 참여해 보세요.",false,false);}
+            if(rooms.length()==0){shown=false;
+                boolean any=items!=null&&items.length()>0;
+                status(any?"다가오는 약속이 없어요.":"참여한 약속이 없어요.",any?"지난 약속은 마이에서 볼 수 있어요.":"약속을 만들거나 코드로 참여해 보세요.",false,false);}
             else { shown=true;showList(); }
         },e->connectionError(attempt,e)));
+    }
+    /** 날짜가 안 지난 약속만 가까운 순으로 */
+    private static JSONArray upcoming(JSONArray items){
+        JSONArray all=sortByDate(items),out=new JSONArray();
+        for(int i=0;i<all.length();i++){JSONObject r=all.optJSONObject(i);long t=r.optLong("appointmentAtMillis");
+            if(t<=0||com.example.androidproject.common.Ui.daysFromToday(t)>=0)out.put(r);}
+        return out;
     }
     /** 다가오는 약속은 가까운 순, 지난 약속은 그 뒤에 최근 순 */
     private static JSONArray sortByDate(JSONArray items){
