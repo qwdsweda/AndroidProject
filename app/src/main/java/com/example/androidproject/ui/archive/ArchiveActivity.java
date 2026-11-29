@@ -117,6 +117,7 @@ public class ArchiveActivity extends AppCompatActivity {
             int id = checkedIds.get(0);
             if (id == R.id.filter_want) filter = ArchiveFilter.WANT;
             else if (id == R.id.filter_visited) filter = ArchiveFilter.VISITED;
+            else if (id == R.id.filter_nolocation) filter = ArchiveFilter.NO_LOCATION;
             else filter = ArchiveFilter.ALL;
             render();
         });
@@ -158,12 +159,13 @@ public class ArchiveActivity extends AppCompatActivity {
         findViewById(R.id.archive_filter_toggle).setOnClickListener(v -> {
             boolean expanded = advanced.getVisibility() != View.VISIBLE;
             advanced.setVisibility(expanded ? View.VISIBLE : View.GONE);
-            ((TextView) v).setText(expanded ? "필터 접기" : filterLabel());
+            updateFilterButton(expanded);
             if(expanded)sheetBehavior.setState(BottomSheetBehavior.STATE_EXPANDED);
         });
         findViewById(R.id.archive_import).setOnClickListener(v -> startActivity(new Intent(this, ShareReceiveActivity.class)));
         findViewById(R.id.archive_pending).setOnClickListener(v -> startActivity(new Intent(this, PendingSourcesActivity.class)));
-        filterGroup.check(filter == ArchiveFilter.WANT ? R.id.filter_want : filter == ArchiveFilter.VISITED ? R.id.filter_visited : R.id.filter_all);
+        filterGroup.check(filter == ArchiveFilter.WANT ? R.id.filter_want : filter == ArchiveFilter.VISITED ? R.id.filter_visited
+                : filter == ArchiveFilter.NO_LOCATION ? R.id.filter_nolocation : R.id.filter_all);
 
         render();
         if(savedInstanceState!=null)sheet.post(()->sheetBehavior.setState(
@@ -182,9 +184,15 @@ public class ArchiveActivity extends AppCompatActivity {
                 && (search.isEmpty() || place.displayName().toLowerCase(java.util.Locale.ROOT).contains(search)
                     || place.address.toLowerCase(java.util.Locale.ROOT).contains(search))) shown.add(place);
         adapter.submit(shown);
-        ((TextView) findViewById(R.id.archive_count)).setText("저장한 장소 " + shown.size() + "곳");
+        android.text.SpannableString count = new android.text.SpannableString("저장한 장소 " + shown.size());
+        count.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.blue_600)), "저장한 장소 ".length(), count.length(), 0);
+        ((TextView) findViewById(R.id.archive_count)).setText(count);
+        int noLocation = 0;
+        for (Place place : all) if (!place.hasCoordinates()) noLocation++;
+        ((TextView) findViewById(R.id.filter_nolocation)).setText("위치 없음 " + noLocation);
+        findViewById(R.id.filter_nolocation).setVisibility(noLocation > 0 || filter == ArchiveFilter.NO_LOCATION ? View.VISIBLE : View.GONE);
         if (findViewById(R.id.archive_advanced_filters).getVisibility() != View.VISIBLE)
-            ((TextView) findViewById(R.id.archive_filter_toggle)).setText(filterLabel());
+            updateFilterButton(false);
 
         // 보관함 자체가 비었을 때와, 선택한 보기에만 결과가 없을 때 안내를 구분한다
         boolean archiveEmpty = all.isEmpty();
@@ -209,6 +217,14 @@ public class ArchiveActivity extends AppCompatActivity {
             new MaterialAlertDialogBuilder(this).setTitle("보관함을 불러오지 못했어요").setMessage(e.getMessage())
                     .setPositiveButton("다시 시도", (d,w) -> render()).setNegativeButton("닫기", null).show();
         }
+    }
+
+    /** 거르기 버튼(아이콘): 업종·지역을 고르고 있으면 파랗게, 설명은 화면 읽기용으로 */
+    private void updateFilterButton(boolean expanded) {
+        com.google.android.material.button.MaterialButton b = findViewById(R.id.archive_filter_toggle);
+        boolean active = !filterLabel().equals("필터");
+        b.setIconTint(android.content.res.ColorStateList.valueOf(getColor(active || expanded ? R.color.blue_600 : R.color.gray_900)));
+        b.setContentDescription(expanded ? "거르기 접기" : active ? "업종·지역 거르기, " + filterLabel() : "업종·지역으로 거르기");
     }
 
     private String filterLabel() {
