@@ -17,22 +17,25 @@ public final class MoaLoading {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setBackgroundResource(com.example.androidproject.R.drawable.bg_card_soft_14);
-        box.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
         int p = Ui.dp(a, 24);
         box.setPadding(p, p, p, Ui.dp(a, 20));
         box.addView(new MoaLoaderView(a), new LinearLayout.LayoutParams(Ui.dp(a, 120), Ui.dp(a, 120)));
         TextView t = new TextView(a);
         t.setText(text);
         t.setTextSize(14);
-        t.setTextColor(a.getColor(com.example.androidproject.R.color.gray_700));
+        t.setTextColor(Color.WHITE);
+        t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
         lp.topMargin = Ui.dp(a, 8);
         box.addView(t, lp);
         dialog = new Dialog(a);
         dialog.setContentView(box);
         dialog.setCanceledOnTouchOutside(false);
-        if (dialog.getWindow() != null) dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        if (dialog.getWindow() != null) {
+            // 상자 없이 화면만 살짝 어둡게 하고 그 위에 밥그릇 + 문구
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setDimAmount(0.45f);
+        }
         dialog.show();
     }
 
