@@ -89,6 +89,9 @@ public final class SharedRoomActivity extends AppCompatActivity {
         findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
         if(saved!=null) {tab=saved.getInt("tab",3);selected=saved.getString("selected","");selectedCourse=saved.getString("selected_course","");}
         render();
+        api.readCachedRoom(id, TeamCalls.callback(cached -> {
+            if (cached != null && room == null) apply(cached);
+        }, ignored -> {}));
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
     @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null)fetch();}
@@ -102,7 +105,18 @@ public final class SharedRoomActivity extends AppCompatActivity {
         api.request("GET",path,null,null,TeamCalls.callback(data->{
             reading=false;boolean changed=offline || room==null || data.optInt("version")>room.optInt("version");
             offline=false;if(changed)apply(data);schedule();
-        },e->{reading=false;offline=true;render();schedule();}));
+        },e->{
+            reading=false;
+            if (e instanceof RoomApi.ApiException) {
+                int status = ((RoomApi.ApiException)e).status;
+                if (status == 401 || status == 403 || status == 404) {
+                    android.widget.Toast.makeText(this, TeamCalls.message(e), android.widget.Toast.LENGTH_LONG).show();
+                    finish();
+                    return;
+                }
+            }
+            offline=true;render();schedule();
+        }));
     }
     private void apply(JSONObject data){
         if(room!=null && data.optInt("version")<room.optInt("version"))return;

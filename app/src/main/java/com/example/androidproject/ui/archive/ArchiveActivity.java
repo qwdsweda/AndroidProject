@@ -1,6 +1,8 @@
 package com.example.androidproject.ui.archive;
 
 import android.os.Bundle;
+import com.example.androidproject.BuildConfig;
+import com.example.androidproject.data.RoomPolling;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
@@ -33,6 +35,7 @@ import java.util.List;
 
 /** 개인 보관함: 저장된 장소의 목록, 필터와 실제 지도 보기. */
 public class ArchiveActivity extends AppCompatActivity {
+    private RoomPolling roomPolling;
     private PlaceRepository repository;
     private EditText query;
     private Spinner category, region;
@@ -228,10 +231,18 @@ public class ArchiveActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (BuildConfig.TEAM_MODE) {
+            roomPolling = new RoomPolling(this);
+            roomPolling.start(() -> {}, ignored -> {});
+        }
         if (map != null) map.onResume();
         if (adapter != null) { updateSpinners(); render(); }
     }
-    @Override protected void onPause() { if (map != null) map.onPause(); super.onPause(); }
+    @Override protected void onPause() {
+        if (roomPolling != null) roomPolling.close();
+        if (map != null) map.onPause();
+        super.onPause();
+    }
     @Override protected void onDestroy() { if (map != null) map.close(); super.onDestroy(); }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("category", selectedCategory); state.putString("region", selectedRegion);
