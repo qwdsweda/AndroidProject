@@ -241,9 +241,15 @@ public class ShareReceiveActivity extends FormActivity {
         boolean capture=!s.imageFile.isEmpty()||s.status.equals("원본 저장 중");
         h1("장소를 찾고 있어요").setId(R.id.source_status);
         sub(capture?"보여 주신 캡처, 꼼꼼히 보고 있어요":"보내 주신 글, 꼼꼼히 보고 있어요");
-        com.example.androidproject.common.MoaLoaderView loader=new com.example.androidproject.common.MoaLoaderView(this);
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(120),dp(120));lp.gravity=android.view.Gravity.CENTER_HORIZONTAL;lp.topMargin=dp(36);
-        content.addView(loader,lp);
+        View art=capture?scanPreview(s):null;
+        if(art==null){
+            com.example.androidproject.common.MoaLoaderView loader=new com.example.androidproject.common.MoaLoaderView(this);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(120),dp(120));lp.gravity=android.view.Gravity.CENTER_HORIZONTAL;lp.topMargin=dp(36);
+            content.addView(loader,lp);
+        }else{
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(200),dp(280));lp.gravity=android.view.Gravity.CENTER_HORIZONTAL;lp.topMargin=dp(24);
+            content.addView(art,lp);
+        }
         boolean saving=s.status.equals("원본 저장 중");
         add(step(saving?1:2,saving?(capture?"보여 주신 캡처 확인 중…":"보내 주신 글 확인 중…"):"장소 파악 완료!"),36);
         add(step(saving?0:1,saving?"맛집 레이더 돌리기":"맛집 레이더 돌려보는 중…"),16);
@@ -251,6 +257,36 @@ public class ShareReceiveActivity extends FormActivity {
         TextView note=small("페이지를 벗어나도 장소는 계속 찾아요!",R.color.text_faint);note.setGravity(android.view.Gravity.CENTER);
         add(note,40);
         bigButton("나중에 확인할게요",android.view.View.generateViewId(),false,v->finish());
+    }
+
+    /** 캡처 미리보기 위로 파란 선이 오르내린다 (시안 V6Reading). 캡처가 아직 저장 전이면 null → 밥그릇 애니메이션 */
+    private View scanPreview(SharedSource s){
+        if(s.imageFile.isEmpty())return null;
+        File image=new File(getFilesDir(),"shared/"+s.imageFile);
+        if(!image.isFile())return null;
+        BitmapFactory.Options o=new BitmapFactory.Options();o.inSampleSize=4;
+        Bitmap b=BitmapFactory.decodeFile(image.getPath(),o);if(b==null)return null;
+        FrameLayout box=new FrameLayout(this);
+        box.setBackgroundResource(R.drawable.bg_card_soft_14);box.setClipToOutline(true);
+        box.setContentDescription("보여 주신 캡처");
+        ImageView pic=new ImageView(this);pic.setImageBitmap(b);pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        pic.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(pic,new FrameLayout.LayoutParams(-1,-1));
+        View line=new View(this);line.setBackgroundResource(R.drawable.bg_scan_line);
+        line.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(line,new FrameLayout.LayoutParams(-1,dp(36)));
+        // 화면 애니메이션을 끈 기기에서는 선을 가운데에 멈춰 둔다
+        float scale=android.provider.Settings.Global.getFloat(getContentResolver(),android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,1f);
+        if(scale>0f){
+            android.animation.ObjectAnimator move=android.animation.ObjectAnimator.ofFloat(line,"translationY",-dp(18),dp(280-18));
+            move.setDuration(1800);move.setRepeatCount(android.animation.ValueAnimator.INFINITE);move.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+            move.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+            line.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+                @Override public void onViewAttachedToWindow(View v){move.start();}
+                @Override public void onViewDetachedFromWindow(View v){move.cancel();}
+            });
+        }else line.setTranslationY(dp(140-18));
+        return box;
     }
 
     /** state 2 끝남(파란 체크) · 1 진행 중(파란 글씨) · 0 아직(회색) */
