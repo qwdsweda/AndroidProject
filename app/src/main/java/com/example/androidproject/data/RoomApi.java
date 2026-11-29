@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Base64;
 import com.example.androidproject.BuildConfig;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -15,6 +16,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -61,19 +63,68 @@ public final class RoomApi implements AutoCloseable {
     private static final Object SESSION_LOCK = new Object();
     JSONObject connectBlocking(String nickname) throws Exception {
         synchronized (SESSION_LOCK) {
-            if (base.equals(prefs.getString("base", "")) && !prefs.getString("token", "").isEmpty())
-                return requestBlocking("GET", "/v1/me", null, null);
-            JSONObject session=exchange("POST", "/v1/sessions", new JSONObject().put("nickname",nickname), "", null);
-            if (cacheRooms) {
-                // V7 stored an unscoped lobby. Only an existing session may inherit that list.
-                SharedPreferences lobby = context.getSharedPreferences("team_rooms_cache", Context.MODE_PRIVATE);
-                if (!lobby.contains("scope") && lobby.contains("rooms")) lobby.edit().clear().apply();
+            if (!base.equals(prefs.getString("base", "")) || prefs.getString("token", "").isEmpty()) {
+                JSONObject session = exchange("POST", "/v1/sessions", new JSONObject().put("nickname", nickname), "", null);
+                if (cacheRooms) {
+                    SharedPreferences lobby = context.getSharedPreferences("team_rooms_cache", Context.MODE_PRIVATE);
+                    if (!lobby.contains("scope") && lobby.contains("rooms")) lobby.edit().clear().apply();
+                }
+                if (!prefs.edit().putString("base",base).putString("token",session.getString("token"))
+                        .putString("uid",session.getString("id")).remove("refreshToken").remove("enrollKey")
+                        .remove("refreshExpiresAt").remove("enrollRetryAt").commit())
+                    throw new IOException("사용자 연결을 기기에 저장하지 못했어요.");
             }
-            if (!prefs.edit().putString("base",base).putString("token",session.getString("token"))
-                    .putString("uid",session.getString("id")).commit())
-                throw new IOException("사용자 연결을 기기에 저장하지 못했어요.");
-            session.remove("token");
-            return session;
+        }
+        return requestBlocking("GET", "/v1/me", null, null);
+    }
+
+    private void checkIdentity(String uid) throws IOException {
+        if (uid.isEmpty() || !uid.equals(userId()) || !base.equals(prefs.getString("base", "")))
+            throw new ApiException(401, "UNAUTHORIZED", "사용자 연결을 다시 확인해 주세요.");
+    }
+
+    private void enrollRecovery(String uid) throws Exception {
+        long now = System.currentTimeMillis();
+        synchronized (SESSION_LOCK) {
+            checkIdentity(uid);
+            if (prefs.getLong("refreshExpiresAt", 0) > now || prefs.getLong("enrollRetryAt", 0) > now) return;
+            String secret = prefs.getString("refreshToken", "");
+            if (secret.isEmpty()) {
+                byte[] random = new byte[32];
+                new SecureRandom().nextBytes(random);
+                secret = "rf_" + Base64.encodeToString(random, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING);
+            }
+            String key = prefs.getString("enrollKey", "");
+            if (key.isEmpty()) key = newRequestId();
+            // Persist both before sending so a lost response or process restart can be retried.
+            if (!prefs.edit().putString("refreshToken", secret).putString("enrollKey", key).commit())
+                throw new IOException("기기 복구 정보를 저장하지 못했어요.");
+            try {
+                JSONObject reg = exchange("PUT", "/v1/session", new JSONObject().put("refreshToken", secret),
+                        prefs.getString("token", ""), key);
+                if (!prefs.edit().putLong("refreshExpiresAt",reg.getLong("refreshExpiresAt"))
+                        .remove("enrollKey").remove("enrollRetryAt").commit())
+                    throw new IOException("기기 등록 결과를 저장하지 못했어요.");
+            } catch (ApiException e) {
+                // Older workers can still serve normal requests during a rolling deployment.
+                if (e.status != 404 && e.status != 405) throw e;
+                prefs.edit().putLong("enrollRetryAt", now + 60000L).apply();
+            }
+        }
+    }
+
+    private String recover(String uid, String failedToken) throws Exception {
+        synchronized (SESSION_LOCK) {
+            checkIdentity(uid);
+            String current = prefs.getString("token", "");
+            if (!current.equals(failedToken)) return current;
+            String secret = prefs.getString("refreshToken", "");
+            if (secret.isEmpty()) throw new ApiException(401,"REFRESH_UNAUTHORIZED","이 기기의 인증을 복구하지 못했어요.");
+            JSONObject session = exchange("POST", "/v1/session", null, secret, null);
+            if (!uid.equals(session.getString("id"))) throw new IOException("복구한 사용자 정보를 확인하지 못했어요.");
+            String token = session.getString("token");
+            if (!prefs.edit().putString("token", token).commit()) throw new IOException("사용자 연결을 저장하지 못했어요.");
+            return token;
         }
     }
     public String userId() { return prefs.getString("uid", ""); }
@@ -132,7 +183,22 @@ public final class RoomApi implements AutoCloseable {
         long access = cache == null ? 0 : cache.accessGeneration();
         String roomPrefix = "/v1/rooms/";
         try {
-            JSONObject result = exchange(method, path, body, prefs.getString("token", ""), requestId);
+            String uid = userId();
+            String token = prefs.getString("token", "");
+            JSONObject result;
+            try {
+                enrollRecovery(uid);
+                result = exchange(method, path, body, token, requestId);
+            } catch (ApiException e) {
+                if (e.status != 401) throw e;
+                result = exchange(method, path, body, recover(uid, token), requestId);
+            }
+            if (result.optBoolean("revoked")) {
+                synchronized (SESSION_LOCK) {
+                    if (uid.equals(userId()) && base.equals(prefs.getString("base","")))
+                        prefs.edit().remove("refreshToken").remove("enrollKey").remove("refreshExpiresAt").remove("enrollRetryAt").apply();
+                }
+            }
             if (cache != null) {
                 if (list) cache.updateRooms(request, result.optJSONArray("items"));
                 else if (result.optBoolean("revoked")) cache.invalidate();

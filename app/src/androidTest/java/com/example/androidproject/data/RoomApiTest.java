@@ -35,6 +35,19 @@ public class RoomApiTest {
             assertEquals("system",room.getJSONArray("messages").getJSONObject(0).getString("type"));
             assertEquals(b.userId(),room.getJSONArray("messages").getJSONObject(1).getString("authorId"));
             assertEquals(1,room.getJSONArray("candidates").getJSONObject(0).getJSONArray("voters").length());
+            JSONObject compact = a.requestBlocking("GET",root+"?since="+room.getInt("version"),null,null);
+            assertTrue(compact.getBoolean("unchanged"));
+            assertFalse(compact.has("messages"));
+            android.content.SharedPreferences owner = context.getSharedPreferences(namespace, 0);
+            assertTrue(owner.getLong("refreshExpiresAt", 0) > System.currentTimeMillis());
+            // Force a real 401 on the next mutation while retaining the enrolled device credential.
+            assertTrue(owner.edit().putString("token", "expired-test-access").commit());
+            String retryKey = RoomApi.newRequestId();
+            JSONObject note = new JSONObject().put("text", "세션 복구 후 의견");
+            a.requestBlocking("POST",root+"/messages",note,retryKey);
+            JSONObject restored = a.requestBlocking("POST",root+"/messages",note,retryKey);
+            assertEquals(3, restored.getJSONArray("messages").length());
+            assertEquals(a.userId(), restored.getJSONArray("messages").getJSONObject(2).getString("authorId"));
             try(RoomApi again=new RoomApi(context,testBase,namespace)) {
                 again.connectBlocking("ignored");assertEquals(a.userId(),again.userId());
                 assertEquals(room.getString("id"),again.requestBlocking("GET",root,null,null).getString("id"));
