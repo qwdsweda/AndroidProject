@@ -44,7 +44,7 @@ public final class ShareTextParser {
             String line = lines.get(i).replace("📍", " ").trim();
             Matcher m = ADDRESS.matcher(line);
             if (m.find()) {
-                g.address = clean(m.group()); addressLine = i;
+                g.address = address(m.group()); addressLine = i;
                 // 구글 지도: '대림창고 · 대한민국 서울특별시 …' 처럼 한 줄에 상호와 주소가 같이 온다
                 beforeAddress = line.substring(0, m.start()).replace("대한민국", "").replaceAll("[\\s·,|\\-]+$", "").trim();
             }
@@ -126,7 +126,7 @@ public final class ShareTextParser {
         int addressLine = -1;
         for (int i = 0; i < lines.size() && addressLine < 0; i++) {
             Matcher m = ADDRESS.matcher(lines.get(i).replace("📍", " ").trim());
-            if (m.find()) { g.address = clean(m.group()); addressLine = i; }
+            if (m.find()) { g.address = address(m.group()); addressLine = i; }
         }
         for (String line : lines) {
             int pin = line.indexOf("📍");
@@ -159,8 +159,16 @@ public final class ShareTextParser {
     }
     /** 상호 뒤의 '· 카페' '| 성수' 같은 꼬리는 자른다 */
     private static String cut(String s) {
+        // 카드뉴스: 연남 '동명 양과자점' → 따옴표 안이 상호
+        Matcher q = QUOTED.matcher(s);
+        if (q.find() && q.group(1).trim().length() >= 2) return q.group(1).trim();
         String[] parts = s.split("\\s[|·]\\s");
         return parts[0].trim();
+    }
+    private static final Pattern QUOTED = Pattern.compile("['‘’\"“”「『]([^'‘’\"“”」』]{2,30})['‘’\"“”」』]");
+    /** 주소 뒤의 '/ 매장은 5월까지 휴무' 같은 꼬리는 자른다 */
+    private static String address(String s) {
+        return clean(s).split("\\s*[/|]\\s*")[0].trim();
     }
     private static String shortProvince(String p) {
         if (p.length() <= 2) return p;
