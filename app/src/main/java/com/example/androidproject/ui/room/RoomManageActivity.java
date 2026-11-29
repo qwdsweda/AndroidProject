@@ -44,6 +44,8 @@ public final class RoomManageActivity extends FormActivity {
             if(result.optBoolean("left")) {setResult(RESULT_OK);finish();} else render(result);
         }, e->{Toast.makeText(this,TeamCalls.message(e),Toast.LENGTH_LONG).show();load();});
     }
+    /** 재투표 정보: 서버가 안 보내도 빈 객체로 (null 이면 앱이 멈춤) */
+    private org.json.JSONObject revote(){org.json.JSONObject r=room==null?null:room.optJSONObject("revote");return r==null?new org.json.JSONObject():r;}
     private JSONObject version() { return body("version",room.optInt("version")); }
     private void render(JSONObject data) {
         room=data; content.removeAllViews();
@@ -63,7 +65,7 @@ public final class RoomManageActivity extends FormActivity {
         if(!owner || !open) action("방 나가기",()->ask("참여 목록에서 이 방을 나갈까요?",()->write("POST","/leave",version())));
         JSONArray stops=room.optJSONArray("course"), candidates=room.optJSONArray("candidates");
         title("코스");
-        boolean editable=owner && open && room.optJSONObject("revote").length()==0;
+        boolean editable=owner && open && revote().length()==0;
         for(int i=0;i<stops.length();i++) {
             int pos=i;JSONObject stop=stops.optJSONObject(i);JSONObject c=candidate(stop.optString("candidateId"));
             String label=(i+1)+". "+c.optString("name")+"  "+stop.optString("time");
@@ -79,7 +81,7 @@ public final class RoomManageActivity extends FormActivity {
                 try {new PlaceRepository(this).saveRoomCandidate(c);Toast.makeText(this,"보관함에 저장했어요.",Toast.LENGTH_SHORT).show();}
                 catch(Exception e){error(e);}
             });
-            if(open && room.optJSONObject("revote").length()==0 && (owner || api.userId().equals(c.optString("addedById"))))
+            if(open && revote().length()==0 && (owner || api.userId().equals(c.optString("addedById"))))
                 action("후보 삭제",()->ask("코스와 후보 의견에서도 이 장소를 삭제할까요?",()->write("DELETE",suffix,version())));
             if(open && c.optInt("commentCount")>0) action("내 후보 의견 관리",()->api.request("GET",path+suffix+"/comments?latest=true",null,null,
                     TeamCalls.callback(result->deletePicker(suffix+"/comments",result.optJSONArray("items")),e->error(new Exception(TeamCalls.message(e))))));
