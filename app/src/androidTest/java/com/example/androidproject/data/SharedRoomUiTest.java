@@ -48,6 +48,56 @@ public final class SharedRoomUiTest {
         try {action.run();SharedRoomActivity r=(SharedRoomActivity)inst.waitForMonitorWithTimeout(m,15000);assertNotNull(r);return r;}
         finally{inst.removeMonitor(m);}
     }
+    @Test public void closeVoteAndConfirmWithConcurrentRoomUpdates() throws Exception {
+        Assume.assumeTrue(Build.VERSION.SDK_INT >= 29 && BuildConfig.TEAM_MODE &&
+                BuildConfig.PLACE_SEARCH_BASE_URL.equals("http://10.0.2.2:18767"));
+        assertTrue(ctx.getPackageName().endsWith(".frontnextverify"));
+        String peerPrefs = "test-peer-" + RoomApi.newRequestId();
+        Activity screen = null;
+        try (RoomApi host = new RoomApi(ctx); RoomApi peer = new RoomApi(ctx, BuildConfig.PLACE_SEARCH_BASE_URL, peerPrefs)) {
+            host.connectBlocking("방장");
+            peer.connectBlocking("팀원");
+            JSONObject created = host.requestBlocking("POST", "/v1/rooms",
+                    TeamCalls.body("name", "투표 마감 검증", "appointmentAtMillis", 1800000000000L), RoomApi.newRequestId());
+            String path = "/v1/rooms/" + created.getString("id");
+            peer.requestBlocking("POST", "/v1/rooms/join", TeamCalls.body("code", created.getString("code")), RoomApi.newRequestId());
+            JSONObject added = peer.requestBlocking("POST", path + "/candidates",
+                    TeamCalls.body("name", "테스트 식당", "address", "서울", "category", "식당"), RoomApi.newRequestId());
+            String candidate = added.getJSONArray("candidates").getJSONObject(0).getString("id");
+            screen = inst.startActivitySync(new Intent(ctx, SharedRoomActivity.class)
+                    .putExtra("room_id", created.getString("id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            click(R.id.action_primary);
+            awaitView(com.google.android.material.R.id.snackbar_text, "아직 투표한 후보가 없어요", false);
+            click(R.id.cand_check);
+            awaitView(R.id.cand_vote_label, "갈래요 1", false);
+            peer.requestBlocking("PUT", path + "/candidates/" + candidate + "/vote",
+                    TeamCalls.body("round", added.getInt("round"), "selected", true), RoomApi.newRequestId());
+            click(R.id.action_primary);
+            awaitView(R.id.action_primary, "코스 확정", true);
+            JSONObject drafted = peer.requestBlocking("GET", path, null, null);
+            assertEquals(2, drafted.getJSONArray("candidates").getJSONObject(0).getJSONArray("voters").length());
+            assertEquals(candidate, drafted.getJSONArray("course").getJSONObject(0).getString("candidateId"));
+
+            // A different stop time must be shown to the host before the app may confirm it.
+            org.json.JSONArray stops = new org.json.JSONArray().put(TeamCalls.body("candidateId", candidate, "time", "14:00"));
+            host.requestBlocking("PUT", path + "/course", TeamCalls.body("version", drafted.getInt("version"), "stops", stops), RoomApi.newRequestId());
+            click(R.id.action_primary);
+            awaitView(com.google.android.material.R.id.snackbar_text, "현재 코스", false);
+            assertNotEquals("확정", peer.requestBlocking("GET", path, null, null).getString("status"));
+            awaitView(R.id.shared_place_eyebrow, "14:00", false);
+            peer.requestBlocking("POST", path + "/messages", TeamCalls.body("text", "시간 확인했어요"), RoomApi.newRequestId());
+            click(R.id.action_primary);
+            awaitView(R.id.action_primary, "확정 완료", false);
+            JSONObject confirmed = peer.requestBlocking("GET", path, null, null);
+            assertEquals("확정", confirmed.getString("status"));
+            assertEquals("14:00", confirmed.getJSONArray("course").getJSONObject(0).getString("time"));
+        } finally {
+            Activity current = screen;
+            inst.runOnMainSync(() -> { if (current != null) current.finish(); });
+            ctx.getSharedPreferences(peerPrefs, 0).edit().clear().commit();
+        }
+    }
+
     @Test public void createInviteExchangeReturnAndJoinAnotherRoom() throws Exception {
         Assume.assumeTrue(Build.VERSION.SDK_INT>=29 && BuildConfig.TEAM_MODE &&
                 BuildConfig.PLACE_SEARCH_BASE_URL.equals("http://10.0.2.2:18767"));

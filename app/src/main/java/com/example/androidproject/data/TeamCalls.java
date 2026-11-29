@@ -40,6 +40,9 @@ public final class TeamCalls {
             RoomApi.ApiException api=(RoomApi.ApiException)e;
             if(api.code.equals("WORKER_UNAVAILABLE"))return "서버를 시작하고 있어요. 잠시 후 다시 시도해 주세요.";
             if(api.code.equals("VERSION_CONFLICT") || api.code.equals("ROUND_CONFLICT"))return "다른 참여자가 먼저 변경했어요. 최신 내용을 확인한 뒤 다시 시도해 주세요.";
+            if(api.code.equals("NO_VOTES"))return "아직 투표한 후보가 없어요. 후보 옆 ‘갈래요’를 누른 뒤 투표를 마쳐 주세요.";
+            if(api.code.equals("COURSE_NOT_READY"))return "투표와 재투표를 마쳐 코스를 만든 뒤 확정해 주세요.";
+            if(api.code.equals("COURSE_EXISTS"))return "이미 코스가 만들어졌어요. 일정에서 확인해 주세요.";
             if(api.code.equals("ROOM_CANCELLED"))return "취소한 약속이에요.";
             if(api.code.equals("REVOTE_ACTIVE"))return "재투표를 마친 뒤 변경해 주세요.";
             if(api.code.equals("VISIT_NOT_DUE"))return "약속 다음 날부터 방문 여부를 남길 수 있어요.";
