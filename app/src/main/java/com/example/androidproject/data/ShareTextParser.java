@@ -71,6 +71,8 @@ public final class ShareTextParser {
             String[] parts = g.address.split("\\s+");
             if (parts.length >= 2) g.region = shortProvince(parts[0]) + " " + parts[1];
         }
+        // 네이버·구글·다음 검색 결과 링크: 주소창의 검색어가 곧 상호 (예: search.naver.com/…?query=돗가비화로)
+        if (g.name.isEmpty()) g.name = cut(searchQuery(text));
         g.category = category(text);
         return g;
     }
@@ -79,6 +81,20 @@ public final class ShareTextParser {
      * 공유 원본 하나에 대한 추정: 공유 글을 먼저 보고, 못 찾으면 캡처에서 OCR로 읽은 글자를 본다.
      * analysis 가 서버 결과(state 가 local 이 아님)면 서버 후보를 쓰므로 여기서는 비워 둔다.
      */
+    private static final Pattern SEARCH_URL = Pattern.compile(
+            "https?://(?:m\\.)?(?:search\\.naver\\.com|(?:www\\.)?google\\.[a-z.]+/search|m?\\.?search\\.daum\\.net)\\S*?[?&](?:query|q)=([^&\\s#]+)");
+
+    /** 공유 글 안의 검색 결과 링크에서 검색어를 꺼낸다. 없으면 빈 문자열 */
+    public static String searchQuery(String text) {
+        if (text == null) return "";
+        Matcher m = SEARCH_URL.matcher(text);
+        if (!m.find()) return "";
+        try {
+            String q = java.net.URLDecoder.decode(m.group(1), "UTF-8").trim();
+            return q.length() > 40 ? "" : q;
+        } catch (Exception e) { return ""; }
+    }
+
     public static Guess parseSource(String text, org.json.JSONObject analysis) {
         // 서버가 후보를 준 경우만 서버 결과를 쓴다. 서버가 '못 찾음'이면 공유 글·캡처 글자로라도 추정한다
         // (네이버 지도 공유 글에는 상호·주소가 들어 있는데, 서버가 못 찾으면 버려지던 문제)
