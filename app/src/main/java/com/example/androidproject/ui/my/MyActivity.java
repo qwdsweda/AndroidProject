@@ -11,6 +11,7 @@ import com.example.androidproject.common.InsetsHelper;
 import com.example.androidproject.common.NicknameDialog;
 import com.example.androidproject.common.Ui;
 import com.example.androidproject.data.RoomStore;
+import com.example.androidproject.data.RoomApi;
 import com.example.androidproject.data.UserPrefs;
 import com.example.androidproject.ui.archive.ArchiveActivity;
 import com.example.androidproject.ui.main.MainActivity;
@@ -65,16 +66,16 @@ public class MyActivity extends AppCompatActivity {
         List<Intent> opens = new ArrayList<>();
         List<Long> whens = new ArrayList<>();
         if (BuildConfig.TEAM_MODE) {
-            try {
-                JSONArray items = new JSONArray(getSharedPreferences("team_rooms_cache", MODE_PRIVATE).getString("rooms", "[]"));
-                for (int i = 0; i < items.length(); i++) {
+            try (RoomApi api = new RoomApi(this)) {
+                JSONArray items = api.cachedRooms();
+                for (int i = 0; items != null && i < items.length(); i++) {
                     JSONObject r = items.optJSONObject(i);
                     long t = r == null ? 0 : r.optLong("appointmentAtMillis");
                     if (t <= 0 || Ui.daysFromToday(t) >= 0) continue;
                     add(labels, opens, whens, t, r.optString("name") + " · " + RoomStore.formatAppointment(t),
                             new Intent(this, SharedRoomActivity.class).putExtra("room_id", r.optString("id")));
                 }
-            } catch (Exception ignored) { /* 저장된 목록이 없으면 비어 있는 것으로 */ }
+            }
         } else {
             for (RoomStore.Room r : RoomStore.get().rooms()) {
                 if (r.appointmentAtMillis <= 0 || Ui.daysFromToday(r.appointmentAtMillis) >= 0) continue;
