@@ -114,7 +114,8 @@ public class ArchiveActivity extends AppCompatActivity {
 
         toolbar = findViewById(R.id.archive_toolbar);
         toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-        if (getIntent().getBooleanExtra(EXTRA_FROM_TAB, false)) toolbar.setNavigationIcon(null);
+        // 아래 탭이 있으니 검색창 안의 ‹ 는 뺀다 (뒤로 가기는 시스템 뒤로)
+        toolbar.setNavigationIcon(null);
         findViewById(R.id.archive_nav_rooms).setOnClickListener(v -> openRoomsTab(false));
         findViewById(R.id.archive_nav_my).setOnClickListener(v -> {
             startActivity(new Intent(this, com.example.androidproject.ui.my.MyActivity.class));
@@ -125,6 +126,17 @@ public class ArchiveActivity extends AppCompatActivity {
             toolbar.getMenu().add(0, 7001, 1, "테스트: 예시 장소 추가");
         }
         toolbar.getMenu().findItem(R.id.action_toggle_empty).setVisible(com.example.androidproject.BuildConfig.DEBUG);
+        // 검색창 안의 ⋮ (테스트 메뉴)는 숨기고, 디버그에서만 '저장한 장소 N'을 길게 눌러 연다
+        final android.view.Menu debugMenu = toolbar.getMenu();
+        for (int i = 0; i < debugMenu.size(); i++) debugMenu.getItem(i).setVisible(false);
+        if (com.example.androidproject.BuildConfig.DEBUG) findViewById(R.id.archive_count).setOnLongClickListener(v -> {
+            android.widget.PopupMenu pm = new android.widget.PopupMenu(this, v);
+            pm.getMenu().add(0, 7001, 0, "테스트: 예시 장소 추가");
+            pm.getMenu().add(0, R.id.action_toggle_empty, 1, getString(R.string.archive_test_toggle_empty));
+            pm.setOnMenuItemClickListener(this::onToolbarItem);
+            pm.show();
+            return true;
+        });
         toolbar.setOnMenuItemClickListener(this::onToolbarItem);
 
         filterGroup = findViewById(R.id.archive_filter);
@@ -345,6 +357,18 @@ public class ArchiveActivity extends AppCompatActivity {
         map.showPlaces(mapPlaces, selectedPlace, "");
         if (opening || sheetBehavior.getState() == BottomSheetBehavior.STATE_COLLAPSED)
             sheetBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
+        // 목록에서 고른 장소로 지도를 옮긴다. 시트가 올라가 지도 보이는 영역이 바뀐 뒤에 한 번 더 맞춘다
+        if (place.hasCoordinates()) {
+            if (!map.focusOnPin(place.id)) {
+                // 지금 거르기 목록에 없는 장소(예: 다른 화면에서 연 경우)도 핀을 그려서 보여 준다
+                List<Place> withIt = new ArrayList<>(mapPlaces);
+                withIt.add(place);
+                map.showPlaces(withIt, place.id, "");
+                map.focusOnPin(place.id);
+            }
+            String id = place.id;
+            sheet.postDelayed(() -> { if (id.equals(detailPlace)) map.focusOnPin(id); }, 350);
+        }
         collapseSheet.setEnabled(true);
     }
 

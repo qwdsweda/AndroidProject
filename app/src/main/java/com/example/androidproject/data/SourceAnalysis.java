@@ -46,14 +46,22 @@ public final class SourceAnalysis {
                     } finally { if(preview)file.delete(); }
                     if(preview && ocr.trim().isEmpty())throw new IllegalArgumentException("사진에서 글자를 찾지 못했어요. 상호를 입력해 주세요.");
                 }
+                // 캡처·카드뉴스에서 상호와 주소를 둘 다 또렷하게 읽었으면 그걸로 콕 집어 검색한다
+                // (OCR 전체를 넘기면 서버가 엉뚱한 글자로 검색해 다른 가게가 나오는 경우가 있었음: 동명 양과자점 → 샤통에플레르)
+                String sendQuery = query, sendAddress = address;
+                if (query.isEmpty() && !ocr.trim().isEmpty()) {
+                    ShareTextParser.Guess read = ShareTextParser.parseOcr(ocr);
+                    // 📍·따옴표처럼 상호 표시가 있을 때만 콕 집어 검색. 아니면 서버가 글 전체로 판단 (주소 힌트만 보탬)
+                    if (read.sureName && !read.address.isEmpty()) { sendQuery = read.name; sendAddress = read.address; }
+                }
                 JSONObject result;
                 String offline = "";
                 try {
                     String name = new UserPrefs(app).getNickname();
                     api.connectBlocking(name.isEmpty() ? "사용자" : name);
                     result = api.requestBlocking("POST", "/v1/places/identify",
-                            TeamCalls.body("text", limit(source.text,6000), "url", limit(source.url,2000),
-                                    "ocr", limit(ocr,6000), "query", query, "hintAddress", address,
+                            TeamCalls.body("text", limit(source.text,6000), "url", limit(instagramPost(source.url),2000),
+                                    "ocr", limit(ShareTextParser.cleanOcr(ocr),6000), "query", sendQuery, "hintAddress", sendAddress,
                                     "hintRegion", region), null);
                 } catch (Exception serverDown) {
                     // 서버가 꺼져 있어도 폰에서 읽은 캡처 글자는 버리지 않는다 → 화면에서 상호·주소를 추정해 채운다
@@ -63,9 +71,12 @@ public final class SourceAnalysis {
                 }
                 SharedSource latest = repo.find(source.id);
                 if (latest != null && latest.status.equals("분석 중")) {
-                    if(!query.isEmpty() && latest.analysis!=null){
+                    // 콕 집어 검색(query)이면 서버가 미리보기를 다시 안 받아서, 전에 받은 미리보기 글·사진을 그대로 남긴다
+                    // (안 그러면 '미리보기 사진에서 다시 찾기' 버튼이 사라짐)
+                    if(latest.analysis!=null){
                         for(String field : new String[]{"previewText","previewImage","ocrText","mentions"})
-                            if(latest.analysis.has(field))result.put(field,latest.analysis.get(field));
+                            if(latest.analysis.has(field) && result.optString(field).isEmpty() && result.optJSONArray(field)==null)
+                                result.put(field,latest.analysis.get(field));
                     }
                     if(!ocr.isEmpty())result.put("ocrText",limit(ocr,6000));
                     latest.analysis = result;
@@ -82,6 +93,19 @@ public final class SourceAnalysis {
                 }
             } finally { running.remove(source.id); }
         });
+    }
+
+    private static final java.util.regex.Pattern IG_POST = java.util.regex.Pattern.compile(
+            "https?://(?:www\\.)?instagram\\.com/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel|reels)/([A-Za-z0-9_-]{5,32})");
+
+    /**
+     * 서버는 instagram.com/p/ID/ 모양만 받는다. 계정 이름이 낀 링크(/seoulhotple/p/ID/?img_index=1)나
+     * 릴스(/reel/ID/)는 서버가 열어 보지도 않고 버려서, 보내기 전에 /p/ID/ 로 바꾼다.
+     */
+    static String instagramPost(String url) {
+        if (url == null) return "";
+        java.util.regex.Matcher m = IG_POST.matcher(url);
+        return m.find() ? "https://www.instagram.com/p/" + m.group(1) + "/" : url;
     }
 
     private static String limit(String text, int length) {
