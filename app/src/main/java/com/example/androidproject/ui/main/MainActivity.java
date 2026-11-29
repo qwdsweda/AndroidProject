@@ -280,7 +280,17 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         return box;
     }
 
+    /** 서버 모드에서 아직 약속 목록을 못 받았으면 이유를 알려 주고 멈춘다 */
+    private boolean teamBlocked() {
+        String reason = team == null ? null : team.blockedReason();
+        if (reason == null) return false;
+        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), reason,
+                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+        return true;
+    }
+
     private void createRoom() {
+        if (teamBlocked()) return;
         RoomCreationDialog.show(this, (name, time) -> {
             if (team != null) team.create(name, time);
             else openRoom(RoomStore.get().create(name, time));
@@ -288,6 +298,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     }
 
     private void joinRoom() {
+        if (teamBlocked()) return;
         EditText code = dialogInput("초대 코드 5자리 (예: SS24K)", "");
         code.setId(R.id.join_room_code);
         code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(),
