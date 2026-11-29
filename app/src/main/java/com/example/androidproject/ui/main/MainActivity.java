@@ -283,8 +283,11 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     private boolean teamBlocked() {
         String reason = team == null ? null : team.blockedReason();
         if (reason == null) return false;
-        com.google.android.material.snackbar.Snackbar.make(findViewById(android.R.id.content), reason,
-                com.google.android.material.snackbar.Snackbar.LENGTH_SHORT).show();
+        com.google.android.material.snackbar.Snackbar bar = com.google.android.material.snackbar.Snackbar.make(
+                findViewById(android.R.id.content), reason, com.google.android.material.snackbar.Snackbar.LENGTH_LONG);
+        // 목록이 이미 보이면 화면에 '다시 시도' 버튼이 없어서, 안내 줄에 바로 붙인다
+        if (TeamLobby.OFFLINE.equals(reason)) bar.setAction("다시 시도", v -> team.refresh(true));
+        bar.show();
         return true;
     }
 
