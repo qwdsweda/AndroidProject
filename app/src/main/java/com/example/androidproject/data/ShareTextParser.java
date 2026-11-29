@@ -179,7 +179,8 @@ public final class ShareTextParser {
         return parts[0].trim();
     }
     /** 계정 이름·워터마크처럼 영문·숫자·밑줄만 있는 줄 (dm_sweetshop, MIMI, blog dm_sweetshop) */
-    private static final Pattern HANDLE = Pattern.compile("^[A-Za-z0-9_.@\\s]+$");
+    // 영어 상호(BLUE BOTTLE, Cafe Onion)는 살리고, 밑줄·@·blog 가 붙었거나 소문자 한 단어인 계정 이름만
+    private static final Pattern HANDLE = Pattern.compile("^(?:blog\\s+)?@?(?:[A-Za-z0-9.]*_[A-Za-z0-9_.]*|@[A-Za-z0-9_.]+|[a-z0-9.]+)$");
 
     /** 서버에 보낼 OCR 글: 계정 이름·워터마크 줄을 뺀다 (서버가 맨 위 줄을 상호로 잡아서 엉뚱한 가게가 나오던 문제) */
     public static String cleanOcr(String ocr) {
