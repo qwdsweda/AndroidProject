@@ -143,6 +143,16 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         }
     }
     void create(String name,long time){ submit("/v1/rooms", TeamCalls.body("name",name,"appointmentAtMillis",time)); }
+    /** 코드로 참여 미리보기: 이 기기에 저장해 둔 방 목록에 같은 코드가 있으면 이름·날짜 (없으면 null) */
+    String[] preview(String code){
+        try{
+            org.json.JSONArray all=new org.json.JSONArray(home.getSharedPreferences(CACHE,android.content.Context.MODE_PRIVATE).getString("rooms","[]"));
+            for(int i=0;i<all.length();i++){org.json.JSONObject r=all.optJSONObject(i);
+                if(r!=null&&code.equalsIgnoreCase(r.optString("code")))
+                    return new String[]{r.optString("name"),com.example.androidproject.data.RoomStore.formatAppointment(r.optLong("appointmentAtMillis"))+" · 이미 참여한 방"};}
+        }catch(Exception ignored){}
+        return null;
+    }
     void join(String code){ submit("/v1/rooms/join",TeamCalls.body("code",code)); }
     /** 서버 연결 중에 누른 약속 만들기·참여: 연결되면 이어서 보낸다 */
     private Runnable pending;

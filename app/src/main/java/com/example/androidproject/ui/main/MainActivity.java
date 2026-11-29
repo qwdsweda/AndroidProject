@@ -299,32 +299,20 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         });
     }
 
+    /** 코드로 참여: 다섯 칸 입력 바텀시트 (JoinSheet) */
     private void joinRoom() {
         if (teamBlocked()) return;
-        EditText code = dialogInput("초대 코드 5자리 (예: SS24K)", "");
-        code.setId(R.id.join_room_code);
-        code.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.AllCaps(),
-                new android.text.InputFilter.LengthFilter(RoomStore.INVITE_CODE_LENGTH)});
-        code.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(this)
-                .setTitle("코드로 참여")
-                .setMessage("친구에게 받은 초대 코드를 입력해 주세요")
-                .setView(padded(code))
-                .setPositiveButton("참여하기", null)
-                .setNegativeButton("취소", null)
-                .create();
-        dialog.setOnShowListener(d -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String c = code.getText().toString().trim();
-            if (c.isEmpty()) { code.setError("코드를 입력해 주세요"); return; }
-            if (!RoomStore.isValidCode(c)) { code.setError("영문과 숫자를 섞은 5자리 코드예요"); return; }
-            if (team != null) { dialog.dismiss(); team.join(c); return; }
-            RoomStore.Room room = RoomStore.get().join(c);
-            if (room == null) { code.setError("맞는 약속을 찾지 못했어요. 코드를 다시 확인해 주세요"); return; }
-            dialog.dismiss();
+        JoinSheet.show(this, code -> {
+            if (team != null) return team.preview(code);
+            RoomStore.Room r = RoomStore.get().join(code);
+            return r == null ? null : new String[]{r.name, r.date + (r.members.isEmpty() ? "" : " · " + android.text.TextUtils.join(", ", r.members))};
+        }, code -> {
+            if (team != null) { team.join(code); return null; }
+            RoomStore.Room room = RoomStore.get().join(code);
+            if (room == null) return "맞는 약속을 찾지 못했어요. 코드를 다시 확인해 주세요";
             openRoom(room);
-        }));
-        dialog.show();
+            return null;
+        });
     }
 
     private void openRoom(RoomStore.Room room) {
