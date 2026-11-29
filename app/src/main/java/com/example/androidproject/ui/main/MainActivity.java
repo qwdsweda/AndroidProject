@@ -332,7 +332,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     @Override public void onNicknameChanged(String nickname) {
         showNickname(nickname);
-        if (team != null) team.refresh();
+        if (team != null) team.refresh(true);
         Snackbar.make(findViewById(R.id.main_content), R.string.nickname_saved, Snackbar.LENGTH_SHORT).show();
     }
 
