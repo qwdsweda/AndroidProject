@@ -31,6 +31,8 @@
 
         <!-- 홈 · 약속 목록 (방 목록 부분은 나준상 담당 범위의 제안 프로토타입) -->
         <activity android:name=".ui.main.MainActivity" android:exported="false" />
+        <!-- 마이 탭 (사이드바 메뉴 대신) -->
+        <activity android:name=".ui.my.MyActivity" android:exported="false" />
 
         <!-- ⚠ 제안 프로토타입: 약속방(후보 투표·지도·코스)과 후보 상세·의견. 나준상 담당 범위 -->
         <activity android:name=".ui.room.RoomManageActivity" android:exported="false" />

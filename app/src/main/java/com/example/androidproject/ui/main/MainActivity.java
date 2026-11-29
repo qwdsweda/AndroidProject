@@ -60,7 +60,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
         DrawerLayout drawer = findViewById(R.id.drawer_layout);
         menu = new MenuDrawerController(this, drawer, this);
-        findViewById(R.id.main_menu).setOnClickListener(v -> menu.open());
+        findViewById(R.id.main_menu).setOnClickListener(v -> openMyTab());
 
         nicknameView = findViewById(R.id.main_nickname);
         list = findViewById(R.id.main_rooms);
@@ -92,7 +92,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         findViewById(R.id.nav_rooms).setOnClickListener(v -> ((androidx.core.widget.NestedScrollView) findViewById(R.id.home_scroll)).smoothScrollTo(0, 0));
         findViewById(R.id.main_create).setOnClickListener(v -> createRoom());
         findViewById(R.id.main_collect).setOnClickListener(v -> collectPlaces());
-        findViewById(R.id.nav_my).setOnClickListener(v -> menu.open());
+        findViewById(R.id.nav_my).setOnClickListener(v -> openMyTab());
         findViewById(R.id.main_archive_more).setOnClickListener(v -> openArchiveTab());
         findViewById(R.id.main_rooms_all).setOnClickListener(v -> {
             showAllRooms = !showAllRooms;
@@ -170,6 +170,12 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
     /** 장소 모으기 화면 (시안 V6Collect): 붙여 넣기 · 캡처 · 확인할 장소 · 지도에서 찾기가 한 화면에 있다 */
     private void collectPlaces() {
         startActivity(new Intent(this, com.example.androidproject.ui.share.ShareReceiveActivity.class));
+    }
+
+    /** 하단 탭 '마이' (시안 V6My): 사이드바 대신 화면으로 */
+    private void openMyTab() {
+        startActivity(new Intent(this, com.example.androidproject.ui.my.MyActivity.class));
+        overridePendingTransition(0, 0);
     }
 
     // ---------- 내 보관함 ----------
