@@ -72,8 +72,12 @@ public final class ShareTextParser {
      * analysis 가 서버 결과(state 가 local 이 아님)면 서버 후보를 쓰므로 여기서는 비워 둔다.
      */
     public static Guess parseSource(String text, org.json.JSONObject analysis) {
-        if (analysis != null && !analysis.optString("state").isEmpty() && !"local".equals(analysis.optString("state")))
-            return new Guess();
+        // 서버가 후보를 준 경우만 서버 결과를 쓴다. 서버가 '못 찾음'이면 공유 글·캡처 글자로라도 추정한다
+        // (네이버 지도 공유 글에는 상호·주소가 들어 있는데, 서버가 못 찾으면 버려지던 문제)
+        if (analysis != null) {
+            org.json.JSONArray items = analysis.optJSONArray("items");
+            if (items != null && items.length() > 0) return new Guess();
+        }
         Guess g = parse(text);
         if (g.found() || analysis == null) return g;
         return parseOcr(analysis.optString("ocrText"));
