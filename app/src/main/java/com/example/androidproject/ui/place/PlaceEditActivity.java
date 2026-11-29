@@ -1,6 +1,7 @@
 package com.example.androidproject.ui.place;
 
 import android.os.Bundle;
+import android.view.View;
 import android.widget.*;
 import android.text.InputFilter;
 import com.example.androidproject.R;
@@ -14,41 +15,158 @@ import java.util.UUID;
 public class PlaceEditActivity extends FormActivity {
     private static final String[] CATEGORIES={"음식점","카페","문화·전시","쇼핑","야외·관광","기타"};
     private EditText name,branch,address,region,note;
-    private CheckBox want,visited;
-    private Spinner category;
+    /** 시안 V6Edit: 업종은 칩 하나, 상태는 알약 두 개(함께 고를 수 있음) */
+    private String categoryValue="기타";
+    private boolean wantValue=true,visitedValue=false;
     private Place original;
     private String sourceId;
+    /** '주소 찾기'로 고른 검색 결과 (좌표를 같이 저장하려고 기억) */
+    private Place picked;
+    private LinearLayout chips,pills;
     @Override protected void onCreate(Bundle state){
-        super.onCreate(state);screen("장소 확인·수정");
+        super.onCreate(state);screen("");
+        findViewById(R.id.form_root).setBackgroundColor(getColor(R.color.white));
+        findViewById(R.id.form_toolbar).setBackgroundColor(getColor(R.color.white));
         try {
             original=new PlaceRepository(this).find(getIntent().getStringExtra("place_id"));
             sourceId=getIntent().getStringExtra("source_id");
             // 새 장소 + 공유 원본이 있으면: 공유 글에서 찾은 상호·주소를 먼저 채워 두고 확인만 받는다
             ShareTextParser.Guess guess=new ShareTextParser.Guess();
             if(original==null&&sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)guess=ShareTextParser.parseSource(raw.text,raw.analysis);}
-            text(guess.found()?"공유 글·캡처에서 상호·주소를 미리 채웠어요. 맞는지 확인만 해 주세요."
-                    :"상호·지점·주소를 확인해 주세요.");
-            name=field("상호 (필수)",original==null?guess.name:original.name,R.id.edit_name);
+            heading(original!=null?"장소 정보 고치기":guess.found()?"빈칸만 채워 주세요":"장소를 직접 적어 주세요");
+            caption(original!=null?"바꾼 내용은 이 기기 보관함에만 저장돼요":guess.found()?"공유 글에서 찾은 내용은 미리 넣어 뒀어요":"이름과 주소만 있으면 저장할 수 있어요",6);
+
+            label("장소 이름",null,24);
+            name=box(original==null?guess.name:original.name,"예: 소문난 국밥집",R.id.edit_name);
             name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(100)});
-            branch=field("지점명",original==null?"":original.branch,R.id.edit_branch);
-            address=field("주소 (필수)",original==null?guess.address:original.address,R.id.edit_address);
-            region=field("지역",original==null?guess.region:original.region,R.id.edit_region);
-            text("업종");category=new Spinner(this);category.setId(R.id.edit_category);
-            category.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,CATEGORIES));
-            if(original!=null)category.setSelection(Math.max(0,Arrays.asList(CATEGORIES).indexOf(original.category)));
-            else if(!guess.category.isEmpty())category.setSelection(Math.max(0,Arrays.asList(CATEGORIES).indexOf(guess.category)));
-            content.addView(category);
-            note=field("나만의 메모",original==null?"":original.sourceNote,R.id.edit_note);
-            want=new CheckBox(this);want.setId(R.id.edit_want);want.setText("가고 싶은 곳");want.setChecked(original==null||original.wantToGo);content.addView(want);
-            visited=new CheckBox(this);visited.setId(R.id.edit_visited);visited.setText("다녀온 곳");visited.setChecked(original!=null&&original.visited);content.addView(visited);
-            text("두 상태를 함께 선택할 수 있어요. 실제 방문 날짜 기록은 서버 연결 뒤 지원해요.");
-            primary(button("확인하고 보관하기",R.id.save_place,v->save()));
+
+            label("주소","같은 이름의 다른 지점과 구분해요",18);
+            LinearLayout row=new LinearLayout(this);row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            address=new EditText(this);address.setId(R.id.edit_address);
+            styleBox(address,original==null?guess.address:original.address,"예: 서울 마포구 양화로 12");
+            row.addView(address,new LinearLayout.LayoutParams(0,dp(52),1f));
+            com.google.android.material.button.MaterialButton find=new com.google.android.material.button.MaterialButton(this);
+            find.setText("주소 찾기");find.setMinHeight(dp(52));find.setInsetTop(0);find.setInsetBottom(0);
+            find.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.tint_blue)));
+            find.setTextColor(getColor(R.color.blue_600));find.setCornerRadius(dp(10));
+            find.setOnClickListener(v->searchAddress());
+            LinearLayout.LayoutParams fl=new LinearLayout.LayoutParams(-2,dp(52));fl.leftMargin=dp(8);row.addView(find,fl);
+            add(row,8);
+
+            // 지점명·지역은 거의 안 쓰므로 접어 둔다 (값이 있으면 펼친 채로)
+            LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.VERTICAL);
+            String b0=original==null?"":original.branch, r0=original==null?guess.region:original.region;
+            TextView toggle=small("지점명·지역도 적기 ›",R.color.gray_500);toggle.setTextSize(13);
+            toggle.setMinHeight(dp(44));toggle.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            add(toggle,6);
+            content.addView(more,new LinearLayout.LayoutParams(-1,-2));
+            LinearLayout saved=content;content=more;
+            label("지점명",null,4);branch=box(b0,"예: 합정점",R.id.edit_branch);
+            label("지역",null,14);region=box(r0,"예: 서울 마포구",R.id.edit_region);
+            content=saved;
+            boolean open=!b0.isEmpty();
+            more.setVisibility(open?View.VISIBLE:View.GONE);toggle.setVisibility(open?View.GONE:View.VISIBLE);
+            toggle.setOnClickListener(v->{more.setVisibility(View.VISIBLE);toggle.setVisibility(View.GONE);});
+
+            label("업종",null,22);
+            categoryValue=original!=null?original.category:!guess.category.isEmpty()?guess.category:"기타";
+            if(!Arrays.asList(CATEGORIES).contains(categoryValue))categoryValue="기타";
+            chips=new LinearLayout(this);chips.setOrientation(LinearLayout.VERTICAL);chips.setId(R.id.edit_category);
+            add(chips,10);renderChips();
+
+            label("어떤 곳인가요?","둘 다 고를 수 있어요",22);
+            wantValue=original==null||original.wantToGo;visitedValue=original!=null&&original.visited;
+            pills=new LinearLayout(this);add(pills,10);renderPills();
+
+            label("메모","나만 봐요",22);
+            note=box(original==null?"":original.sourceNote,"예: 웨이팅 길어요, 2층 창가 자리",R.id.edit_note);
+
+            com.google.android.material.button.MaterialButton save=primary(button("보관함에 저장",R.id.save_place,v->save()));
+            save.setMinHeight(dp(52));((LinearLayout.LayoutParams)save.getLayoutParams()).topMargin=dp(28);
+            if(name.getText().length()>0&&address.getText().length()==0)address.requestFocus();
         } catch(Exception e){error(e);}
+    }
+
+    // ---------- 화면 조각 ----------
+    private void add(View v,int top){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(top);content.addView(v,lp);}
+    private TextView small(String value,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(13);v.setTextColor(getColor(color));return v;}
+    private void heading(String value){
+        TextView v=small(value,R.color.gray_900);v.setTextSize(24);v.setTypeface(v.getTypeface(),android.graphics.Typeface.BOLD);
+        v.setLetterSpacing(-0.02f);androidx.core.view.ViewCompat.setAccessibilityHeading(v,true);add(v,8);
+    }
+    private void caption(String value,int top){add(small(value,R.color.gray_500),top);}
+    private void label(String value,String hint,int top){
+        TextView v=small(value,R.color.gray_700);v.setTypeface(v.getTypeface(),android.graphics.Typeface.BOLD);
+        if(hint!=null){
+            android.text.SpannableStringBuilder t=new android.text.SpannableStringBuilder(value+"  · "+hint);
+            t.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.text_faint)),value.length(),t.length(),0);
+            t.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.NORMAL),value.length(),t.length(),0);
+            v.setText(t);
+        }
+        add(v,top);
+    }
+    private void styleBox(EditText e,String value,String hint){
+        e.setSingleLine(true);e.setText(value);e.setHint(hint);e.setTextSize(16);
+        e.setTextColor(getColor(R.color.gray_900));e.setHintTextColor(getColor(R.color.text_faint));
+        e.setBackgroundResource(R.drawable.bg_field);e.setPadding(dp(16),0,dp(16),0);e.setMinHeight(dp(52));
+    }
+    private EditText box(String value,String hint,int id){
+        EditText e=new EditText(this);e.setId(id);styleBox(e,value,hint);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.topMargin=dp(8);content.addView(e,lp);return e;
+    }
+    private TextView pill(String label,boolean on,int radius){
+        TextView v=small(label,on?R.color.blue_600:R.color.gray_700);v.setTextSize(14);v.setGravity(android.view.Gravity.CENTER);
+        v.setTypeface(v.getTypeface(),android.graphics.Typeface.BOLD);
+        android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setCornerRadius(dp(radius));
+        bg.setColor(getColor(on?R.color.tint_blue:R.color.gray_50));if(on)bg.setStroke(Math.round(1.5f*getResources().getDisplayMetrics().density),getColor(R.color.blue_600));
+        v.setBackground(bg);v.setContentDescription(label+(on?", 선택됨":""));return v;
+    }
+    /** 업종 칩: 한 줄에 세 개씩 */
+    private void renderChips(){
+        chips.removeAllViews();LinearLayout line=null;
+        for(int i=0;i<CATEGORIES.length;i++){
+            if(i%3==0){line=new LinearLayout(this);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=i==0?0:dp(8);chips.addView(line,lp);}
+            String c=CATEGORIES[i];TextView chip=pill(c,c.equals(categoryValue),18);
+            chip.setOnClickListener(v->{categoryValue=c;renderChips();});
+            LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(0,dp(40),1f);if(i%3!=0)cl.leftMargin=dp(8);line.addView(chip,cl);
+        }
+    }
+    private void renderPills(){
+        pills.removeAllViews();
+        TextView w=pill("가고 싶은 곳",wantValue,22),v=pill("다녀온 곳",visitedValue,22);
+        w.setId(R.id.edit_want);v.setId(R.id.edit_visited);
+        w.setOnClickListener(x->{wantValue=!wantValue;renderPills();});v.setOnClickListener(x->{visitedValue=!visitedValue;renderPills();});
+        pills.addView(w,new LinearLayout.LayoutParams(0,dp(44),1f));
+        LinearLayout.LayoutParams r=new LinearLayout.LayoutParams(0,dp(44),1f);r.leftMargin=dp(8);pills.addView(v,r);
+    }
+
+    /** 이름(+지역)으로 네이버 장소 검색 → 고르면 이름·주소·업종을 채우고 좌표도 같이 저장한다 */
+    private void searchAddress(){
+        String q=(value(name)+" "+(region==null?"":value(region))).trim();
+        if(q.isEmpty()){name.setError("장소 이름을 먼저 적어 주세요.");name.requestFocus();return;}
+        Toast.makeText(this,"찾는 중이에요…",Toast.LENGTH_SHORT).show();
+        new Thread(()->{
+            try{
+                java.util.List<PlaceSearchResult> found=new PlaceSearchClient().search(q);
+                runOnUiThread(()->{
+                    if(isFinishing())return;
+                    if(found.isEmpty()){error(new Exception("‘"+q+"’로 찾은 장소가 없어요. 주소를 직접 적어 주세요."));return;}
+                    String[] labels=new String[Math.min(found.size(),10)];
+                    for(int i=0;i<labels.length;i++)labels[i]=found.get(i).name+"\n"+found.get(i).address;
+                    new MaterialAlertDialogBuilder(this).setTitle("어느 곳인가요?").setItems(labels,(d,i)->{
+                        picked=found.get(i).toPlace();
+                        name.setText(picked.name);address.setText(picked.address);
+                        if(region!=null&&value(region).isEmpty())region.setText(picked.region);
+                        if(Arrays.asList(CATEGORIES).contains(picked.category)){categoryValue=picked.category;renderChips();}
+                    }).setNegativeButton("닫기",null).show();
+                });
+            }catch(Exception e){runOnUiThread(()->error(new Exception("지금은 주소를 찾을 수 없어요. 직접 적어 주세요.")));}
+        }).start();
     }
     private String value(EditText e){return e.getText().toString().trim();}
     private void save(){
-        if(value(name).isEmpty()){name.setError("상호를 입력해 주세요.");name.requestFocus();return;}
-        if(value(address).isEmpty()){address.setError("지점 구분을 위해 주소를 입력해 주세요.");address.requestFocus();return;}
+        if(value(name).isEmpty()){name.setError("장소 이름을 적어 주세요.");name.requestFocus();return;}
+        if(value(address).isEmpty()){address.setError("주소를 적어 주세요. 같은 이름의 다른 지점과 구분해요.");address.requestFocus();return;}
         try {
             PlaceRepository repo=new PlaceRepository(this);
             Place duplicate=repo.findSame(value(name),value(branch),value(address),original==null?"":original.id);
@@ -61,9 +179,9 @@ public class PlaceEditActivity extends FormActivity {
             String source=original==null?"직접 입력":original.source;
             if(sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)source=raw.url.contains("instagram.com")?"인스타그램":raw.url.contains("naver")?"네이버 지도":raw.url.contains("kakao")?"카카오맵":"공유 자료";}
             Place place=new Place(original==null?UUID.randomUUID().toString():original.id,value(name),value(branch),value(region),value(address),
-                category.getSelectedItem().toString(),want.isChecked(),visited.isChecked(),source,value(note),
+                categoryValue,wantValue,visitedValue,source,value(note),
                 original==null?System.currentTimeMillis():original.savedAt,sourceId==null?(original==null?"":original.sourceId):sourceId);
-            place=place.retainMapMetadataFrom(original);
+            place=place.retainMapMetadataFrom(original!=null?original:picked);
             repo.save(place);linkAndFinish(place);
         }catch(Exception e){error(e);}
     }
