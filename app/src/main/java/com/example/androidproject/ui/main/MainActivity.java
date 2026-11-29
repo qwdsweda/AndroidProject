@@ -405,8 +405,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
             boolean want = p.wantToGo;
             h.status.setText(want ? "가고 싶은 곳" : p.visited ? "다녀온 곳" : "");
             h.status.setTextColor(getColor(want ? R.color.blue_600 : R.color.text_faint));
-            h.itemView.setOnClickListener(v -> startActivity(new Intent(MainActivity.this,
-                    com.example.androidproject.ui.place.PlaceDetailActivity.class).putExtra("place_id", p.id)));
+            h.itemView.setOnClickListener(v -> startActivity(com.example.androidproject.ui.archive.ArchiveActivity.openPlace(MainActivity.this, p.id)));
             h.itemView.setContentDescription(p.displayName() + ", " + h.meta.getText() + ", " + h.status.getText());
         }
         @Override public int getItemCount() { return items.size(); }
