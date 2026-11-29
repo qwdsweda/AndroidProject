@@ -46,12 +46,21 @@ public final class SourceAnalysis {
                     } finally { if(preview)file.delete(); }
                     if(preview && ocr.trim().isEmpty())throw new IllegalArgumentException("사진에서 글자를 찾지 못했어요. 상호를 입력해 주세요.");
                 }
-                String name = new UserPrefs(app).getNickname();
-                api.connectBlocking(name.isEmpty() ? "사용자" : name);
-                JSONObject result = api.requestBlocking("POST", "/v1/places/identify",
-                        TeamCalls.body("text", limit(source.text,6000), "url", limit(source.url,2000),
-                                "ocr", limit(ocr,6000), "query", query, "hintAddress", address,
-                                "hintRegion", region), null);
+                JSONObject result;
+                String offline = "";
+                try {
+                    String name = new UserPrefs(app).getNickname();
+                    api.connectBlocking(name.isEmpty() ? "사용자" : name);
+                    result = api.requestBlocking("POST", "/v1/places/identify",
+                            TeamCalls.body("text", limit(source.text,6000), "url", limit(source.url,2000),
+                                    "ocr", limit(ocr,6000), "query", query, "hintAddress", address,
+                                    "hintRegion", region), null);
+                } catch (Exception serverDown) {
+                    // 서버가 꺼져 있어도 폰에서 읽은 캡처 글자는 버리지 않는다 → 화면에서 상호·주소를 추정해 채운다
+                    if (ocr.trim().isEmpty()) throw serverDown;
+                    result = new JSONObject().put("state", "local");
+                    offline = "서버에 연결하지 못해서 캡처 글자만 읽었어요. 찾은 상호·주소가 맞는지 확인해 주세요.";
+                }
                 SharedSource latest = repo.find(source.id);
                 if (latest != null && latest.status.equals("분석 중")) {
                     if(!query.isEmpty() && latest.analysis!=null){
@@ -61,6 +70,7 @@ public final class SourceAnalysis {
                     if(!ocr.isEmpty())result.put("ocrText",limit(ocr,6000));
                     latest.analysis = result;
                     latest.status = "확인 필요";
+                    latest.error = offline;
                     repo.save(latest);
                 }
             } catch (Exception e) {

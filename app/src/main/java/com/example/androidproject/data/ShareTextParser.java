@@ -67,6 +67,61 @@ public final class ShareTextParser {
         return g;
     }
 
+    /**
+     * 공유 원본 하나에 대한 추정: 공유 글을 먼저 보고, 못 찾으면 캡처에서 OCR로 읽은 글자를 본다.
+     * analysis 가 서버 결과(state 가 local 이 아님)면 서버 후보를 쓰므로 여기서는 비워 둔다.
+     */
+    public static Guess parseSource(String text, org.json.JSONObject analysis) {
+        if (analysis != null && !analysis.optString("state").isEmpty() && !"local".equals(analysis.optString("state")))
+            return new Guess();
+        Guess g = parse(text);
+        if (g.found() || analysis == null) return g;
+        return parseOcr(analysis.optString("ocrText"));
+    }
+
+    private static final Pattern UI_WORDS = Pattern.compile(
+            ".*(팔로우|팔로잉|좋아요|댓글|공유|저장|리뷰|길찾기|출발|도착|전화|영업|메뉴|사진|더보기|광고|게시물|검색|홈|알림|방문자).*");
+    private static final Pattern NOT_A_NAME = Pattern.compile("^[0-9:.,%\\s\\-/()]+$|^[0-9]{1,2}:[0-9]{2}.*");
+
+    /**
+     * 캡처 OCR 글자는 상태바·버튼 글씨가 섞여 있어서, 상호는 📍 줄이나 주소 바로 위쪽의 짧은 줄에서만 고른다.
+     * 주소도 📍도 없으면 상호를 추측하지 않는다 (엉뚱한 글자를 채우는 것보다 비워 두는 게 낫다).
+     */
+    public static Guess parseOcr(String ocr) {
+        Guess g = new Guess();
+        if (ocr == null || ocr.trim().isEmpty()) return g;
+        List<String> lines = new ArrayList<>();
+        for (String raw : ocr.replace("\r", "").split("\n")) {
+            String line = URL.matcher(raw).replaceAll("").trim();
+            if (!line.isEmpty()) lines.add(line);
+        }
+        int addressLine = -1;
+        for (int i = 0; i < lines.size() && addressLine < 0; i++) {
+            Matcher m = ADDRESS.matcher(lines.get(i).replace("📍", " ").trim());
+            if (m.find()) { g.address = clean(m.group()); addressLine = i; }
+        }
+        for (String line : lines) {
+            int pin = line.indexOf("📍");
+            if (pin < 0) continue;
+            String after = clean(line.substring(pin + "📍".length()));
+            if (!after.isEmpty() && !ADDRESS.matcher(after).lookingAt()) { g.name = cut(after); break; }
+        }
+        if (g.name.isEmpty() && addressLine > 0) {
+            for (int i = addressLine - 1; i >= Math.max(0, addressLine - 4); i--) {
+                String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
+                if (line.length() < 2 || line.length() > 20 || line.startsWith("#") || isAppName(line)) continue;
+                if (NOT_A_NAME.matcher(line).matches() || UI_WORDS.matcher(line).matches()) continue;
+                g.name = cut(line); break;
+            }
+        }
+        if (!g.address.isEmpty()) {
+            String[] parts = g.address.split("\\s+");
+            if (parts.length >= 2) g.region = shortProvince(parts[0]) + " " + parts[1];
+        }
+        g.category = category(ocr);
+        return g;
+    }
+
     private static boolean isAppName(String line) {
         String l = line.replace(" ", "");
         return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램");
