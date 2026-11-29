@@ -133,6 +133,24 @@ public final class Ui {
     /** 같이 가는 사람: 3명까지 이름, 넘으면 "외 N명". "나"는 내 닉네임으로 바꾼다 */
     public static String people(List<String> names, String me) { return people(names, me, 3); }
 
+    /**
+     * 동네 이름만 짧게: 주소에 '성수동1가'·'연남동' 같은 동이 있으면 그것,
+     * 도로명 주소뿐이면 '마포구 양화로'처럼 구 + 길 이름, 그것도 없으면 지역 마지막 낱말.
+     */
+    public static String shortArea(String address, String area) {
+        String a = address == null ? "" : address.trim();
+        String[] t = a.split("\\s+");
+        for (String s : t) if (s.matches("[가-힣0-9.]+(동|가|읍|면|리)[0-9]*")) return s;
+        String gu = "";
+        for (String s : t) {
+            if (s.matches("[가-힣]+(구|군)")) gu = s;
+            if (s.matches("[가-힣0-9.]+(로|길)") && !gu.isEmpty()) return gu + " " + s;
+        }
+        if (!gu.isEmpty()) return gu;
+        if (area != null && !area.trim().isEmpty()) { String[] r = area.trim().split("\\s+"); return r[r.length - 1]; }
+        return "";
+    }
+
     /** 이름을 max 명까지 띄어쓰기로 잇고, 넘으면 "외 N명" */
     public static String people(List<String> names, String me, int max) {
         StringBuilder out = new StringBuilder();

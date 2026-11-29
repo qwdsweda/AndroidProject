@@ -28,7 +28,7 @@ final class RoomSections {
         boolean place=view==0||view==2;
         activity.findViewById(R.id.room_candidate_view_toggle).setVisibility(place?View.VISIBLE:View.GONE);
         activity.findViewById(R.id.place_map_box).setVisibility(place?View.VISIBLE:View.GONE);
-        activity.findViewById(R.id.room_candidate_count).setVisibility(view==0?View.VISIBLE:View.INVISIBLE);
+        activity.findViewById(R.id.room_candidate_count).setVisibility(place?View.VISIBLE:View.INVISIBLE);
         if(place)moveThumb(activity,view==2?R.id.tab_map:R.id.room_view_list);
         updateCount(activity,count,myVotes);
     }
@@ -66,6 +66,7 @@ final class RoomSections {
     }
 
     static void updateCount(Activity activity,int count,int myVotes) {
+        if(activity.findViewById(R.id.pane_course).getVisibility()==View.VISIBLE){((TextView)activity.findViewById(R.id.room_candidate_count)).setText("");return;}
         ((TextView)activity.findViewById(R.id.room_candidate_count)).setText(count==0?"":myVotes>0?"내가 "+myVotes+"곳 골랐어요":"가고 싶은 곳을 골라 주세요");
     }
 

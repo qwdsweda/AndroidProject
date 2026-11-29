@@ -199,7 +199,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
         boolean tie=room.optJSONObject("revote").length()>0;
         visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
         if(tab==2)CourseEmpty.show(this,array("course").length()==0,()->{tab=0;render();});
-        label(R.id.course_hint,array("course").length()==0?"투표 마감 후 업종별 코스가 표시돼요.":room.optString("status")+" · 카드를 누르면 지도에서 위치를 볼 수 있어요.");
+        visible(R.id.course_hint,false);
+        if(tab==2 && array("course").length()>0)label(R.id.room_candidate_count,confirmed?"확정된 코스예요":"방장이 확정하면 알려 드려요");
         List<MapPin> pins=new ArrayList<>(),route=new ArrayList<>();
         JSONArray a=array("candidates");
         for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);
@@ -353,7 +354,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
             ((TextView)h.itemView.findViewById(R.id.shared_place_eyebrow)).setText(type==2?
                     obj.optString("time"):c.optString("category"));
             ((TextView)h.itemView.findViewById(R.id.shared_place_name)).setText(c.optString("name"));
-            ((TextView)h.itemView.findViewById(R.id.shared_place_meta)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표"+(contains(votes(c),api.userId())?" · 내 투표":""));
+            ((TextView)h.itemView.findViewById(R.id.shared_place_meta)).setText(c.optString("category")+" · "+Ui.shortArea(c.optString("address"),c.optString("region"))
+                    +(type==2?"":" · "+votes(c).length()+"표"+(contains(votes(c),api.userId())?" · 내 투표":"")));
             h.itemView.setOnClickListener(v->{
                 if(type!=2){options(c);return;}
                 if(courseMap.focusOnPin(c.optString("id")))selectedCourse=c.optString("id");

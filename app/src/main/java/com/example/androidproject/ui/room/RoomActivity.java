@@ -453,8 +453,9 @@ public class RoomActivity extends AppCompatActivity {
         course.notifyDataSetChanged();
         CourseEmpty.show(this, room.course.isEmpty(), () -> selectTab(0));
         boolean done = "확정".equals(room.status);
-        courseHint.setText(room.course.isEmpty() ? "아직 코스가 없어요. 후보 탭에서 투표를 마치거나 후보를 더 넣어 주세요"
-                : "카드를 누르면 지도에서 위치를 볼 수 있어요.\n" + (done ? "확정된 코스예요. 순서를 바꾸면 다시 확정해 주세요" : "손잡이를 끌어 순서를 바꾸고, 시간을 눌러 바꿔요"));
+        // 긴 안내문 대신 토글 오른쪽에 한 줄 상태 (카드를 누르면 지도가 그 장소로 가는 건 따로 안내하지 않음)
+        courseHint.setVisibility(View.GONE);
+        if (!room.course.isEmpty()) ((TextView) findViewById(R.id.room_candidate_count)).setText(done ? "확정된 코스예요" : "끌어서 순서 · 눌러서 시간");
         renderCourseMap();
     }
 
@@ -642,7 +643,7 @@ public class RoomActivity extends AppCompatActivity {
             h.lineTop.setVisibility(pos == 0 ? View.INVISIBLE : View.VISIBLE);
             h.lineBottom.setVisibility(pos == getItemCount() - 1 ? View.INVISIBLE : View.VISIBLE);
             h.name.setText(c.name);
-            h.meta.setText(c.category + " · " + c.area);
+            h.meta.setText(c.category + " · " + Ui.shortArea(c.address, c.area));
             h.time.setText(c.time.isEmpty() ? "시간" : c.time.replace(":", " : "));
             h.time.setContentDescription(c.name + " 방문 시간 " + (c.time.isEmpty() ? "정하기" : c.time));
             h.time.setOnClickListener(v -> editTime(c));
