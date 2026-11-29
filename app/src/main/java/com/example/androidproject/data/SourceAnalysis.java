@@ -51,7 +51,8 @@ public final class SourceAnalysis {
                 String sendQuery = query, sendAddress = address;
                 if (query.isEmpty() && !ocr.trim().isEmpty()) {
                     ShareTextParser.Guess read = ShareTextParser.parseOcr(ocr);
-                    if (!read.name.isEmpty() && !read.address.isEmpty()) { sendQuery = read.name; sendAddress = read.address; }
+                    // 📍·따옴표처럼 상호 표시가 있을 때만 콕 집어 검색. 아니면 서버가 글 전체로 판단 (주소 힌트만 보탬)
+                    if (read.sureName && !read.address.isEmpty()) { sendQuery = read.name; sendAddress = read.address; }
                 }
                 JSONObject result;
                 String offline = "";
