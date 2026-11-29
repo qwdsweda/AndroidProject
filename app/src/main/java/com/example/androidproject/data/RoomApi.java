@@ -5,7 +5,9 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import com.example.androidproject.BuildConfig;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -31,16 +33,23 @@ public final class RoomApi implements AutoCloseable {
         ApiException(int status, String code, String message) { super(message); this.status=status; this.code=code; }
     }
     private final String base;
+    private final Context context;
+    private final boolean cacheRooms;
     private final SharedPreferences prefs;
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler main=new Handler(Looper.getMainLooper());
     private volatile boolean closed;
 
     public RoomApi(Context context) {
-        this(context, BuildConfig.PLACE_SEARCH_BASE_URL, "room_api_session");
+        this(context, BuildConfig.PLACE_SEARCH_BASE_URL, "room_api_session", true);
     }
     // Package-private for isolated instrumentation sessions. Keep each test separate from user data.
     RoomApi(Context context, String base, String namespace) {
+        this(context, base, namespace, false);
+    }
+    private RoomApi(Context context, String base, String namespace, boolean cacheRooms) {
+        this.context = context.getApplicationContext();
+        this.cacheRooms = cacheRooms;
         this.base=base.replaceAll("/+$", "");
         this.prefs=context.getApplicationContext().getSharedPreferences(namespace, Context.MODE_PRIVATE);
     }
@@ -63,6 +72,43 @@ public final class RoomApi implements AutoCloseable {
         }
     }
     public String userId() { return prefs.getString("uid", ""); }
+    private RoomPreviews previews() {
+        String user = userId();
+        if (!cacheRooms || user.isEmpty() || !base.equals(prefs.getString("base", ""))) return null;
+        return RoomPreviews.forUser(context, base, user);
+    }
+    public JSONArray cachedRooms() {
+        RoomPreviews cache = previews();
+        return cache == null ? null : cache.rooms();
+    }
+    public void readCachedRoom(String id, Callback callback) {
+        submit(() -> {
+            RoomPreviews cache = previews();
+            return cache == null ? null : cache.read(id);
+        }, callback);
+    }
+
+    /** A single sequential pass. Pausing the archive prevents the next room request. */
+    void refreshRoomFeed(long nextPollAt, Runnable onList, Callback callback) {
+        submit(() -> {
+            JSONObject result = requestBlocking("GET", "/v1/rooms", null, null);
+            JSONArray rooms = result.getJSONArray("items");
+            main.post(() -> { if (!closed) onList.run(); });
+            RoomPreviews cache = previews();
+            if (cache == null) return result;
+            for (String id : cache.pendingRooms(rooms)) {
+                if (closed) break;
+                try {
+                    requestBlocking("GET", "/v1/rooms/" + id, null, null);
+                } catch (ApiException error) {
+                    if (error.status != 404) throw error;
+                }
+                if (SystemClock.elapsedRealtime() >= nextPollAt) break;
+            }
+            return result;
+        }, callback);
+    }
+
     public static String newRequestId() { return UUID.randomUUID().toString(); }
 
     /** Keep requestId and body unchanged when retrying a mutation after timeout. GET needs neither. */
@@ -75,7 +121,30 @@ public final class RoomApi implements AutoCloseable {
     synchronized JSONObject requestBlocking(String method,String path,JSONObject body,String requestId) throws Exception {
         if (!base.equals(prefs.getString("base", "")) || prefs.getString("token", "").isEmpty())
             throw new ApiException(401,"UNAUTHORIZED","먼저 사용자 연결을 완료해 주세요.");
-        return exchange(method,path,body,prefs.getString("token",""),requestId);
+        RoomPreviews cache = previews();
+        boolean list = cache != null && method.equals("GET") && path.equals("/v1/rooms");
+        long request = list ? cache.beginList() : 0;
+        long access = cache == null ? 0 : cache.accessGeneration();
+        String roomPrefix = "/v1/rooms/";
+        try {
+            JSONObject result = exchange(method, path, body, prefs.getString("token", ""), requestId);
+            if (cache != null) {
+                if (list) cache.updateRooms(request, result.optJSONArray("items"));
+                else if (result.optBoolean("revoked")) cache.invalidate();
+                else if (result.has("candidates") && result.has("messages") && result.has("members"))
+                    cache.save(access, result);
+                else if (result.optBoolean("left") && path.endsWith("/leave"))
+                    cache.forget(path.substring(roomPrefix.length(), path.length() - "/leave".length()));
+            }
+            return result;
+        } catch (ApiException error) {
+            if (cache != null) {
+                if (error.status == 401 || error.code.equals("TEAM_ONLY")) cache.invalidate();
+                else if (method.equals("GET") && path.startsWith(roomPrefix) && (error.status == 404 || error.status == 403))
+                    cache.forget(path.substring(roomPrefix.length()));
+            }
+            throw error;
+        }
     }
     private interface Task { JSONObject run() throws Exception; }
     private void submit(Task task,Callback callback) {

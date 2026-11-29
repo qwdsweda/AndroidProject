@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 import com.example.androidproject.R;
 import com.example.androidproject.data.RoomApi;
+import com.example.androidproject.data.RoomPolling;
 import com.example.androidproject.data.RoomStore;
 import com.example.androidproject.data.TeamCalls;
 import com.example.androidproject.data.UserPrefs;
@@ -27,6 +28,9 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private JSONArray rooms=new JSONArray();
     private boolean ready=false;
     private int generation;
+    private String confirmedNickname;
+    private RoomPolling polling;
+    private boolean checkVisits;
 
     TeamLobby(MainActivity home,RecyclerView list){
         this.home=home; this.list=list;
@@ -43,28 +47,64 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         status.setText(message);status.setVisibility(View.VISIBLE);list.setVisibility(View.GONE);
     }
     void refresh(){
-        final int attempt=++generation;
-        ready=false;controls(false);status("참여한 약속을 불러오는 중…");
+        pause();
+        final int attempt=generation;
+        checkVisits=true;
+        JSONArray cached = api.cachedRooms();
+        if (cached != null) showRooms(cached);
+        else { ready=false;controls(false);status("참여한 약속을 불러오는 중…"); }
         String name=new UserPrefs(home).getNickname();
+        if (cached != null && name.equals(confirmedNickname)) {
+            load(attempt);
+            return;
+        }
         api.connect(name,TeamCalls.callback(me -> {
             if(attempt!=generation)return;
-            if(name.equals(me.optString("nickname"))) load(attempt);
+            if(name.equals(me.optString("nickname"))) connected(attempt, name);
             else api.request("PATCH","/v1/me",TeamCalls.body("nickname",name),RoomApi.newRequestId(),
-                    TeamCalls.callback(result->load(attempt),e->connectionError(attempt,e)));
+                    TeamCalls.callback(result->connected(attempt, name),e->connectionError(attempt,e)));
         },e->connectionError(attempt,e)));
+    }
+    private void connected(int attempt, String name) {
+        if (attempt != generation) return;
+        confirmedNickname = name;
+        load(attempt);
     }
     private void load(int attempt){
         if(attempt!=generation)return;
-        api.request("GET","/v1/rooms",null,null,TeamCalls.callback(result->{
-            if(attempt!=generation)return;
-            rooms=result.optJSONArray("items"); if(rooms==null)rooms=new JSONArray();
-            ready=true;controls(true);notifyDataSetChanged();visits.refresh();
-            if(rooms.length()==0)status("참여한 약속이 없어요. 약속을 만들거나 코드로 참여해 보세요.");
-            else { status.setVisibility(View.GONE);list.setVisibility(View.VISIBLE); }
-        },e->connectionError(attempt,e)));
+        polling = new RoomPolling(home);
+        polling.start(() -> {
+            if (attempt != generation) return;
+            JSONArray latest = api.cachedRooms();
+            if (latest == null) return;
+            showRooms(latest);
+            if (checkVisits) {
+                checkVisits = false;
+                visits.refresh();
+            }
+        }, error -> connectionError(attempt, error));
+    }
+    private void showRooms(JSONArray items) {
+        boolean changed = rooms != items;
+        rooms = items;
+        ready = true;
+        controls(!edits.writing());
+        if (changed) notifyDataSetChanged();
+        if (rooms.length() == 0) status("참여한 약속이 없어요. 약속을 만들거나 코드로 참여해 보세요.");
+        else { status.setVisibility(View.GONE); list.setVisibility(View.VISIBLE); }
     }
     private void connectionError(int attempt,Exception e){
-        if(attempt==generation){ status(TeamCalls.message(e)+"\n눌러서 다시 연결"); controls(false); }
+        if (attempt != generation) return;
+        JSONArray cached = api.cachedRooms();
+        if (cached != null && cached.length() > 0) {
+            showRooms(cached);
+            Snackbar.make(list, TeamCalls.message(e), Snackbar.LENGTH_LONG)
+                    .setAction("다시 시도", v -> refresh()).show();
+        } else {
+            ready = false;
+            status(TeamCalls.message(e) + "\n눌러서 다시 연결");
+            controls(false);
+        }
     }
     void create(String name,long time){ submit("/v1/rooms", TeamCalls.body("name",name,"appointmentAtMillis",time)); }
     void join(String code){ submit("/v1/rooms/join",TeamCalls.body("code",code)); }
@@ -79,7 +119,11 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private void open(JSONObject room){
         home.startActivity(new Intent(home,SharedRoomActivity.class).putExtra("room_id",room.optString("id")));
     }
-    void close(){api.close();}
+    void pause() {
+        generation++;
+        if (polling != null) { polling.close(); polling = null; }
+    }
+    void close(){pause();api.close();}
     static final class Card extends RecyclerView.ViewHolder {
         Card(View view){super(view);}
     }
