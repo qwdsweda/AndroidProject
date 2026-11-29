@@ -1,5 +1,6 @@
 """Transactional SQLite API for anonymous users and shared appointment rooms."""
 import hashlib
+import hmac
 import json
 import math
 import re
@@ -56,6 +57,16 @@ def category(value):
     return "기타"
 
 
+ACCESS_LIFETIME = 90 * 86400000
+REFRESH_LIFETIME = 365 * 86400000
+
+
+def normalize_room(room):
+    if not isinstance(room.get('revote'), dict):
+        room['revote'] = {}
+    return room
+
+
 class Store:
     def __init__(self, path):
         self.path = str(path)
@@ -66,6 +77,8 @@ class Store:
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY, nickname TEXT NOT NULL,
                 token_hash TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS session_refresh (
+                user_id TEXT PRIMARY KEY REFERENCES users(id), token_hash TEXT UNIQUE NOT NULL, expires INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, code TEXT UNIQUE NOT NULL, doc TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS members (
                 room_id TEXT REFERENCES rooms(id) ON DELETE CASCADE,
@@ -84,6 +97,11 @@ class Store:
                 decided_at INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(user_id,room_id));
             PRAGMA user_version=1;
             ''')
+
+            db.execute('BEGIN IMMEDIATE')
+            if 'kind' not in {row['name'] for row in db.execute('PRAGMA table_info(messages)')}:
+                db.execute("ALTER TABLE messages ADD COLUMN kind TEXT NOT NULL DEFAULT 'user' CHECK(kind IN ('user','system'))")
+            db.commit()
 
     def connect(self):
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
@@ -106,9 +124,11 @@ class Store:
                 if method == 'POST' and path == '/v1/sessions':
                     nickname = text(data, 'nickname', 20)
                     token = secrets.token_urlsafe(32)
-                    result = dict(id=uid(), nickname=nickname, token=token, expiresAt=now()+90*86400000)
+                    result = dict(id=uid(), nickname=nickname, token=token, expiresAt=now()+ACCESS_LIFETIME)
                     db.execute('INSERT INTO users VALUES (?,?,?,?)',
                                (result['id'], nickname, digest(token), result['expiresAt']))
+                elif method == 'POST' and path == '/v1/session':
+                    result = self.refresh_session(db, token)
                 else:
                     user = db.execute('SELECT * FROM users WHERE token_hash=? AND expires>?', (digest(token), now())).fetchone() if token else None
                     require(user is not None, "Session expired or missing", 401, "UNAUTHORIZED")
@@ -120,7 +140,12 @@ class Store:
                         if old:
                             require(old['fingerprint'] == fingerprint, 'Key already used for a different request', 409, 'IDEMPOTENCY_CONFLICT')
                             db.commit()
-                            return json.loads(old['result'])
+                            result = json.loads(old['result'])
+                            if 'candidates' in result and 'messages' in result:
+                                normalize_room(result)
+                                for message in result['messages']:
+                                    message.setdefault('type', 'user')
+                            return result
                     result = self.dispatch(db, user, method, path, data, query)
                     if mutating:
                         db.execute('INSERT INTO requests VALUES (?,?,?,?)',
@@ -131,10 +156,29 @@ class Store:
                 db.rollback()
                 raise
 
+    def refresh_session(self, db, secret):
+        row = db.execute(
+            'SELECT u.id,u.nickname,u.token_hash,u.expires FROM session_refresh f JOIN users u ON u.id=f.user_id '
+            'WHERE f.token_hash=? AND f.expires>? AND u.expires>0', (digest(secret), now())).fetchone()
+        require(row is not None, 'Recovery expired or unregistered', 401, 'REFRESH_UNAUTHORIZED')
+
+        def access_for(expires):
+            # Overlapping renewals for the same validity period return the same bearer.
+            message = f"moa-access-v1:{row['id']}:{expires}".encode()
+            return hmac.new(secret.encode(), message, hashlib.sha256).hexdigest()
+
+        expires = row['expires']
+        token = access_for(expires)
+        if expires <= now() or not hmac.compare_digest(digest(token), row['token_hash']):
+            expires = now() + ACCESS_LIFETIME
+            token = access_for(expires)
+            db.execute('UPDATE users SET token_hash=?, expires=? WHERE id=?', (digest(token), expires, row['id']))
+        return dict(id=row['id'], nickname=row['nickname'], token=token, expiresAt=expires)
+
     def member_room(self, db, rid, user):
         row = db.execute('SELECT r.doc FROM rooms r JOIN members m ON r.id=m.room_id WHERE r.id=? AND m.user_id=?', (rid, user['id'])).fetchone()
         require(row is not None, 'Room not found', 404, 'NOT_FOUND')
-        return json.loads(row['doc'])
+        return normalize_room(json.loads(row['doc']))
 
     def save(self, db, room):
         room['version'] += 1
@@ -142,7 +186,7 @@ class Store:
         db.execute('UPDATE rooms SET doc=? WHERE id=?', (json.dumps(room, ensure_ascii=False, allow_nan=False), room['id']))
 
     def snapshot(self, db, room):
-        result = json.loads(json.dumps(room))
+        result = normalize_room(json.loads(json.dumps(room)))
         result['members'] = [dict(r) for r in db.execute('SELECT u.id,u.nickname FROM users u JOIN members m ON u.id=m.user_id WHERE m.room_id=? ORDER BY u.id', (room['id'],))]
         result['messages'] = self.messages(db, room['id'], '', {'latest': 'true'})['items']
         for c in result['candidates']:
@@ -155,7 +199,10 @@ class Store:
         except (ValueError, TypeError):
             raise ApiError(400, 'INVALID_INPUT', 'Invalid message cursor')
         latest = query.get('latest') == 'true'
-        rows = [dict(r) for r in db.execute('SELECT seq,user_id AS "authorId",nickname AS author,body AS text,created AS "createdAt" FROM messages WHERE room_id=? AND candidate_id=? AND seq>? ORDER BY seq '+('DESC' if latest else 'ASC')+' LIMIT 101', (rid, cid, after))]
+        rows = [dict(r) for r in db.execute('SELECT seq,kind AS type,user_id AS "authorId",nickname AS author,body AS text,created AS "createdAt" FROM messages WHERE room_id=? AND candidate_id=? AND seq>? ORDER BY seq '+('DESC' if latest else 'ASC')+' LIMIT 101', (rid, cid, after))]
+        for message in rows:
+            if message['type'] == 'system':
+                message.update(authorId='', author='시스템')
         more = len(rows) > 100
         rows = rows[:100]
         if latest:
@@ -179,7 +226,19 @@ class Store:
                 return dict(id=user['id'], nickname=nickname)
             if method == 'GET':
                 return dict(id=user['id'], nickname=user['nickname'], expiresAt=user['expires'])
+        if path == '/v1/session' and method == 'PUT':
+            secret = data.get('refreshToken')
+            require(isinstance(secret, str) and re.fullmatch(r'rf_[A-Za-z0-9_-]{43}', secret), 'Invalid refreshToken')
+            expires = now() + REFRESH_LIFETIME
+            db.execute('DELETE FROM session_refresh WHERE user_id=? AND expires<=?', (user['id'], now()))
+            db.execute('INSERT INTO session_refresh(user_id,token_hash,expires) VALUES (?,?,?) ON CONFLICT DO NOTHING',
+                       (user['id'], digest(secret), expires))
+            current = db.execute('SELECT expires FROM session_refresh WHERE user_id=? AND token_hash=?',
+                                 (user['id'], digest(secret))).fetchone()
+            require(current is not None, 'Recovery credential already registered', 409, 'RECOVERY_CONFLICT')
+            return dict(refreshExpiresAt=current['expires'])
         if path == '/v1/session' and method == 'DELETE':
+            db.execute('DELETE FROM session_refresh WHERE user_id=?', (user['id'],))
             db.execute('UPDATE users SET expires=0 WHERE id=?', (user['id'],))
             return {'revoked': True}
         visit_path = re.fullmatch(r'/v1/visits/([a-f0-9-]{36})', path)
@@ -237,6 +296,11 @@ class Store:
         room = self.member_room(db, parts[2], user)
         tail = parts[3:]
         if not tail and method == 'GET':
+            if 'since' in query:
+                since = query['since']
+                require(isinstance(since, str) and re.fullmatch(r'[0-9]{1,19}', since), 'Invalid room version')
+                if int(since) == room['version']:
+                    return dict(id=room['id'], version=room['version'], unchanged=True)
             return self.snapshot(db, room)
         if tail == ['visits'] and method == 'POST':
             existing = db.execute('SELECT doc FROM visit_decisions WHERE user_id=? AND room_id=?',
@@ -280,16 +344,16 @@ class Store:
             seq = tail[-1]
             require(bool(re.fullmatch(r'[0-9]{1,18}',seq)), 'Invalid message number')
             cid = '' if len(tail)==2 else tail[1]
-            row = db.execute('SELECT user_id FROM messages WHERE room_id=? AND candidate_id=? AND seq=?',
+            row = db.execute('SELECT user_id,kind FROM messages WHERE room_id=? AND candidate_id=? AND seq=?',
                              (room['id'],cid,int(seq))).fetchone()
             require(row is not None,'Message not found',404,'NOT_FOUND')
-            require(row['user_id']==user['id'],'Only the author may delete',403,'FORBIDDEN')
+            require(row['kind']=='user' and row['user_id']==user['id'],'Only the author may delete',403,'FORBIDDEN')
             db.execute('DELETE FROM messages WHERE seq=?',(int(seq),))
         elif tail == ['messages']:
             if method == 'GET':
                 return self.messages(db, room['id'], '', query)
             if method == 'POST':
-                self.add_message(db, room, '', user, data)
+                self.add_message(db, room, '', user, text(data, 'text', 4000))
             else:
                 raise ApiError(405, 'METHOD_NOT_ALLOWED', 'Unsupported method')
         elif tail == ['candidates'] and method == 'POST':
@@ -310,6 +374,7 @@ class Store:
                     return self.snapshot(db, room)
             c.update(id=uid(), addedById=user['id'], addedBy=user['nickname'], voters=[], revoters=[])
             room['candidates'].append(c)
+            self.add_message(db, room, '', user, f"{user['nickname']}님이 후보 ‘{c['name']}’을 추가했어요.", 'system')
         elif len(tail) >= 2 and tail[0] == 'candidates':
             c = next((c for c in room['candidates'] if c['id'] == tail[1]), None)
             require(c is not None, 'Candidate not found', 404, 'NOT_FOUND')
@@ -342,7 +407,7 @@ class Store:
                 if method == 'GET':
                     return self.messages(db, room['id'], c['id'], query)
                 require(method == 'POST', 'Unsupported method', 405, 'METHOD_NOT_ALLOWED')
-                self.add_message(db, room, c['id'], user, data)
+                self.add_message(db, room, c['id'], user, text(data, 'text', 4000))
             else:
                 raise ApiError(404, 'NOT_FOUND', 'Endpoint not found')
         elif tail == ['draft'] and method == 'POST':
@@ -383,10 +448,9 @@ class Store:
         self.save(db, room)
         return self.snapshot(db, room)
 
-    def add_message(self, db, room, cid, user, data):
-        body = text(data, 'text', 4000)
-        db.execute('INSERT INTO messages(room_id,candidate_id,user_id,nickname,body,created) VALUES (?,?,?,?,?,?)',
-                   (room['id'], cid, user['id'], user['nickname'], body, now()))
+    def add_message(self, db, room, cid, user, body, kind='user'):
+        db.execute('INSERT INTO messages(room_id,candidate_id,user_id,nickname,body,created,kind) VALUES (?,?,?,?,?,?,?)',
+                   (room['id'], cid, user['id'], user['nickname'], body, now(), kind))
 
     def draft(self, room):
         def top(candidates, key):

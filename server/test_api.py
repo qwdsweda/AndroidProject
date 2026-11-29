@@ -1,5 +1,8 @@
 import concurrent.futures
+from contextlib import closing
 import json
+import secrets
+import sqlite3
 import tempfile
 import threading
 import unittest
@@ -9,7 +12,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from api import make_server
-from store import ApiError, Store
+from store import ApiError, Store, digest
 
 
 class BackendTest(unittest.TestCase):
@@ -83,12 +86,13 @@ class BackendTest(unittest.TestCase):
         self.join()
         c=self.candidate()
         for suffix in ('/messages','/candidates/'+c['id']+'/comments'):
+            before = self.call('GET',self.root+suffix)['items']
             self.call('POST',self.root+suffix,{'text':'내 글'},self.b)
-            seq=self.call('GET',self.root+suffix)['items'][0]['seq']
+            seq=self.call('GET',self.root+suffix)['items'][-1]['seq']
             path=self.root+suffix+'/'+str(seq)
             with self.assertRaises(ApiError): self.call('DELETE',path)
             self.call('DELETE',path,user=self.b)
-            self.assertEqual([],self.call('GET',self.root+suffix)['items'])
+            self.assertEqual(before,self.call('GET',self.root+suffix)['items'])
         self.call('PUT',self.root+'/course',dict(version=self.get()['version'],stops=[dict(candidateId=c['id'])]))
         self.call('POST',self.root+'/confirm',dict(version=self.get()['version']))
         with self.assertRaises(ApiError): self.call('PUT',self.root+'/schedule',dict(version=self.get()['version'],appointmentAtMillis=1),self.b)
@@ -107,9 +111,9 @@ class BackendTest(unittest.TestCase):
         self.vote(c)
         self.call('POST', self.root+'/messages', {'text':'계속 남아요'})
         self.store = self.make_store()
-        self.assertEqual('계속 남아요', self.get()['messages'][0]['text'])
+        self.assertEqual('계속 남아요', self.get()['messages'][-1]['text'])
         self.assertEqual([self.a['id']], self.get()['candidates'][0]['voters'])
-        with self.store.connect() as db:
+        with closing(self.store.connect()) as db:
             self.store.begin(db, False)
             self.assertNotEqual(self.a['token'], db.execute('SELECT token_hash FROM users WHERE id=?', (self.a['id'],)).fetchone()['token_hash'])
 
@@ -128,6 +132,97 @@ class BackendTest(unittest.TestCase):
         with self.assertRaises(ApiError) as e:
             self.store.call('GET', self.root)
         self.assertEqual(401,e.exception.status)
+
+    def test_short_poll_and_system_timeline(self):
+        version = self.room['version']
+        since = dict(since=str(version))
+        self.assertEqual(dict(id=self.room['id'], version=version, unchanged=True), self.call('GET', self.root, query=since))
+        with self.assertRaises(ApiError) as outside:
+            self.call('GET', self.root, user=self.outsider, query=since)
+        self.assertEqual(404, outside.exception.status)
+        with self.assertRaises(ApiError):
+            self.call('GET', self.root, query=dict(since='invalid'))
+        data = dict(name='가게 하나', address='서울 중구', category='카페')
+        key = uuid.uuid4().hex
+        first = self.call('POST', self.root+'/candidates', data, key=key)
+        self.assertEqual(first, self.call('POST', self.root+'/candidates', data, key=key))
+        self.assertEqual(first, self.call('POST', self.root+'/candidates', data))
+        self.assertEqual(first, self.call('GET', self.root, query=since))
+        self.assertEqual(first, self.call('GET', self.root, query=dict(since='999999')))
+        self.assertEqual(version+1, first['version'])
+        event, = first['messages']
+        self.assertEqual(('system',''), (event['type'],event['authorId']))
+        self.assertIn('가게 하나', event['text'])
+        self.assertEqual([event], self.call('GET', self.root+'/messages')['items'])
+        with self.assertRaises(ApiError) as err:
+            self.call('DELETE', self.root+'/messages/'+str(event['seq']))
+        self.assertEqual(403, err.exception.status)
+        result = self.call('POST', self.root+'/messages', {'text':'hello', 'type':'system'})
+        self.assertEqual('user', result['messages'][-1]['type'])
+
+    def test_old_room_and_cached_receipt_revote(self):
+        legacy = dict(self.room)
+        legacy.pop('revote')
+        creation = dict(name=self.room['name'], appointmentAtMillis=self.room['appointmentAtMillis'])
+        key = uuid.uuid4().hex
+        fingerprint = digest('POST/v1/rooms' + json.dumps(creation, sort_keys=True))
+        with closing(self.store.connect()) as db:
+            self.store.begin(db, True)
+            db.execute('UPDATE rooms SET doc=? WHERE id=?', (json.dumps(dict(legacy, revote=None)), legacy['id']))
+            db.execute('INSERT INTO requests VALUES (?,?,?,?)', (self.a['id'],key,fingerprint,json.dumps(legacy)))
+            db.commit()
+        self.assertEqual({}, self.call('POST', '/v1/rooms', creation, key=key)['revote'])
+        self.assertEqual({}, self.get()['revote'])
+        self.assertEqual({}, self.join()['revote'])
+        self.candidate()
+        self.assertEqual({}, self.get()['revote'])
+
+    def test_reconnect_after_expiry_preserves_identity_and_rejects_revocation(self):
+        recovery = 'rf_' + secrets.token_urlsafe(32)
+        credential = dict(token=recovery)
+        with self.assertRaises(ApiError):
+            self.call('POST', '/v1/session')
+        registration = self.call('PUT', '/v1/session', dict(refreshToken=recovery))
+        self.assertEqual(registration, self.call('PUT', '/v1/session', dict(refreshToken=recovery)))
+        with self.assertRaises(ApiError):
+            self.call('PUT', '/v1/session', dict(refreshToken=recovery), user=self.b)
+        with self.assertRaises(ApiError):
+            self.call('GET', self.root, user=credential)
+        with closing(self.store.connect()) as db:
+            self.store.begin(db, True)
+            db.execute('UPDATE users SET expires=1 WHERE id=?', (self.a['id'],))
+            db.commit()
+        with self.assertRaises(ApiError) as stale:
+            self.get()
+        self.assertEqual(401, stale.exception.status)
+        def renew(_):
+            return self.call('POST', '/v1/session', user=credential)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+            sessions = list(pool.map(renew, range(3)))
+        new = sessions[0]
+        self.assertEqual([new]*3, sessions)
+        self.assertEqual(self.a['id'], new['id'])
+        self.assertNotEqual(self.a['token'], new['token'])
+        self.assertEqual(self.room, self.call('GET', self.root, user=new))
+        self.call('DELETE', '/v1/session', user=new)
+        with self.assertRaises(ApiError) as err:
+            renew(0)
+        self.assertEqual(401, err.exception.status)
+
+    def test_refresh_expiry_is_independent_of_access(self):
+        recovery = 'rf_' + secrets.token_urlsafe(32)
+        self.call('PUT', '/v1/session', dict(refreshToken=recovery))
+        with closing(self.store.connect()) as db:
+            self.store.begin(db, True)
+            db.execute('DELETE FROM session_refresh WHERE user_id=?', (self.a['id'],))
+            db.execute('INSERT INTO session_refresh VALUES (?,?,?)', (self.a['id'], digest(recovery), 1))
+            db.commit()
+        with self.assertRaises(ApiError) as err:
+            self.call('POST', '/v1/session', user=dict(token=recovery))
+        self.assertEqual('REFRESH_UNAUTHORIZED', err.exception.code)
+        self.assertEqual(self.a['id'], self.call('GET', '/v1/me')['id'])
+        self.call('PUT', '/v1/session', dict(refreshToken=recovery))
+        self.assertEqual(self.a['id'], self.call('POST', '/v1/session', user=dict(token=recovery))['id'])
 
     def test_code_format(self):
         code=self.room['code']
@@ -185,9 +280,9 @@ class BackendTest(unittest.TestCase):
         self.assertGreater(self.get()['version'],old_version)
         self.call('POST',self.root+'/candidates/'+c['id']+'/comments',{'text':'후보 의견'})
         room=self.get()
-        self.assertEqual('같은이름',room['messages'][0]['author'])
+        self.assertEqual('같은이름',room['messages'][-1]['author'])
         self.assertEqual('새 이름',self.call('GET',self.root+'/candidates/'+c['id']+'/comments')['items'][0]['author'])
-        self.assertEqual(1,len(room['messages']))
+        self.assertEqual(['system','user'],[m['type'] for m in room['messages']])
         with self.assertRaises(ApiError): self.call('POST',self.root+'/messages',{'text':'\u3000\u00a0\n'})
 
     def test_message_pagination(self):
@@ -251,6 +346,22 @@ class BackendTest(unittest.TestCase):
         with self.assertRaises(ApiError): self.get()
 
 
+class SQLiteUpgradeTest(unittest.TestCase):
+    def test_old_message_table_upgraded_without_losing_user_posts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)/'old.sqlite3'
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('CREATE TABLE messages(seq INTEGER PRIMARY KEY,room_id TEXT,candidate_id TEXT,'
+                           'user_id TEXT,nickname TEXT,body TEXT,created INTEGER)')
+                db.execute("INSERT INTO messages VALUES(1,'room','','user','닉네임','기존 의견',1)")
+                db.commit()
+            for _ in range(2):
+                store = Store(path)
+                with closing(store.connect()) as db:
+                    item, = store.messages(db, 'room', '', {})['items']
+                    self.assertEqual(('user','기존 의견'), (item['type'],item['text']))
+
+
 class HttpTest(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
@@ -277,6 +388,8 @@ class HttpTest(unittest.TestCase):
         self.assertEqual(200,status)
         status,fetched=self.request('GET','/v1/rooms/'+room['id'],headers=headers)
         self.assertEqual(room,fetched)
+        status, compact = self.request('GET', '/v1/rooms/'+room['id']+'?since=1', headers=headers)
+        self.assertEqual((200, dict(id=room['id'], version=1, unchanged=True)), (status, compact))
         self.assertEqual(401,self.request('GET','/v1/rooms')[0])
         self.assertEqual(200,self.request('GET','/health')[0])
 

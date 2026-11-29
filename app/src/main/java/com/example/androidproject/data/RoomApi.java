@@ -145,8 +145,10 @@ public final class RoomApi implements AutoCloseable {
         } catch (ApiException error) {
             if (cache != null) {
                 if (error.status == 401 || error.code.equals("TEAM_ONLY")) cache.invalidate();
-                else if (method.equals("GET") && path.startsWith(roomPrefix) && (error.status == 404 || error.status == 403))
-                    cache.forget(path.substring(roomPrefix.length()));
+                else if (method.equals("GET") && path.startsWith(roomPrefix) && (error.status == 404 || error.status == 403)) {
+                    Uri endpoint = Uri.parse(path);
+                    if (endpoint.getPathSegments().size() == 3) cache.forget(endpoint.getLastPathSegment());
+                }
             }
             throw error;
         }

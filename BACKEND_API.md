@@ -24,11 +24,19 @@ python3 server/api.py
 
 요청·응답은 UTF-8 JSON이다. 정상 응답은 200, 오류는 `{"error":{"code":"VERSION_CONFLICT","message":"..."}}` 형태다. 기존 장소 검색 오류는 기존 문자열 형식을 유지한다.
 
-`POST /v1/sessions`에 `{"nickname":"용기"}`를 보내면 `{id,nickname,token,expiresAt}`을 받는다. 같은 닉네임도 허용하지만 UID는 서로 다르다. 앱 내부 저장소에 저장하고 이후 `Authorization: Bearer <token>` 헤더로 전달한다. DB에는 토큰 해시만 저장한다. 토큰 유효기간은 90일이며, 토큰 분실·만료 후 기존 UID를 복구하는 기능은 이번 버전에 없다. 인증 오류에서 자동으로 새 사용자를 만들지 않는다.
+`POST /v1/sessions`에 `{"nickname":"용기"}`를 보내면 `{id,nickname,token,expiresAt}`을 받는다. 같은 닉네임도 허용하지만 UID는 서로 다르다. 앱 내부 저장소에 저장하고 이후 `Authorization: Bearer <token>` 헤더로 전달한다. DB에는 토큰 해시만 저장한다. 액세스 토큰의 유효기간은 90일이다. 미리 등록한 기기에서는 아래 세션 갱신 API로 같은 UID를 복구할 수 있다. 인증 오류에서 자동으로 새 사용자를 만들지 않는다.
 
-세션 발급 외 **모든 변경 요청**에는 `Idempotency-Key` 헤더가 필요하다. UUID 등 영문·숫자·하이픈·밑줄 16~80자로 생성한다. 네트워크 타임아웃 후 같은 요청을 재시도할 때 같은 키와 같은 본문을 재사용한다. 이미 처리된 요청은 저장된 결과를 반환하며 중복 방·의견을 만들지 않는다. 같은 키를 다른 본문에 사용하면 409다. 세션 발급 응답 유실 시 재발급하면 별도 UID가 생길 수 있다.
+세션 발급·갱신(POST) 외 **모든 변경 요청**에는 `Idempotency-Key` 헤더가 필요하다. UUID 등 영문·숫자·하이픈·밑줄 16~80자로 생성한다. 네트워크 타임아웃 후 같은 요청을 재시도할 때 같은 키와 같은 본문을 재사용한다. 이미 처리된 요청은 저장된 결과를 반환하며 중복 방·의견을 만들지 않는다. 같은 키를 다른 본문에 사용하면 409다. 세션 발급 응답 유실 시 재발급하면 별도 UID가 생길 수 있다.
 
 요청 본문 최대 64KiB. 닉네임 20자, 방 이름 80자, 의견 4,000자, 참여자 50명/방, 후보 100개/방, 참여 방 100개/사용자. 앞뒤 공백 제거·공백 전용 입력 거부. 서버는 본문·검색어·토큰을 로그에 출력하지 않는다.
+
+## 프론트 연결 계약
+
+- **방 갱신**. 로컬에 해당 방 전체가 있을 때 마지막으로 적용한 버전을 `GET /v1/rooms/{room}?since=12`로 보낸다. 같으면 HTTP 200과 `{"id":"…","version":12,"unchanged":true}`만 받는다. 기존 화면과 캐시를 유지하고 다음 조회 간격을 늘린다. 버전이 다르거나 전체 캐시가 없어서 `since`를 생략하면 전체 방을 받는다. 전체 응답에서 `revote`는 항상 객체이고 재투표가 없으면 `{}`다. 404로 참여 권한이 사라진 방을 캐시에서 지운다. 팀 키 오류인 403 `TEAM_ONLY`는 앱 전체 연결 설정을 확인한다.
+- **기기 등록**. 신규·기존 사용자 모두 유효한 액세스 토큰으로 한 번 등록한다. 앱에서 보안 난수 32바이트를 URL-safe Base64(패딩·줄바꿈 없음)로 인코딩하고 앞에 `rf_`를 붙인다. 서버 주소·UID별로 이 값을 기기 내부에 먼저 저장한다. `PUT /v1/session`에 기존 액세스 토큰으로 인증하고, `Idempotency-Key`와 본문 `{"refreshToken":"rf_…"}`를 보낸다. 응답의 `refreshExpiresAt`은 등록 후 365일 시점이다. 전송 재시도에는 같은 값과 요청 키를 쓴다.
+- **401 처리**. API가 401이면 기기별로 갱신 요청 하나만 실행한다. `POST /v1/session`의 `Authorization: Bearer <refreshToken>`으로 같은 UID의 `{id,nickname,token,expiresAt}`을 받는다. 팀 서버는 기존 `X-Moa-Team-Key`도 요구한다. UID를 확인하고 새 액세스 토큰을 저장한 뒤 원래 요청을 같은 본문과 같은 요청 키로 한 번 재시도한다. 갱신도 401이면 자동 재시도를 멈추고 재연결 안내를 표시한다. 이미 만료된 미등록 사용자는 닉네임만으로 복구할 수 없다. `DELETE /v1/session`은 두 자격 증명을 함께 폐기한다.
+- **방 의견**. 일반 의견은 `type:"user"`, 새 후보 추가 안내는 `type:"system"`이다. 안내도 `seq,text,createdAt`을 가지며 방 전체와 의견 페이지에 같은 순서로 나온다. 안내 행은 가운데 표시하고 삭제 버튼을 숨긴다. 후보 의견 개수에는 합산하지 않는다. 배포 중 구버전 응답에서 `type`이 빠지면 일반 의견으로 표시한다.
+- **링크와 사진**. `POST /v1/places/identify`에서 `needs_input`이면 공유 글·캡처 OCR·직접 입력을 계속 사용할 수 있다. 워커의 `place_preview` 로그에는 서비스, 실패 이유와 상위 HTTP 상태만 남긴다. `previewImage`는 공유 게시물의 미리보기다. 장소를 대표하는 사진으로 검증된 데이터는 아니다.
 
 ## API 목록
 
@@ -39,7 +47,9 @@ python3 server/api.py
 | POST `/v1/sessions` | `nickname` → UID·토큰 발급, 인증 불필요 |
 | GET `/v1/me` | 현재 `id,nickname,expiresAt` |
 | PATCH `/v1/me` | `nickname` → 현재 이름 변경; 과거 의견 작성자 표시 이름은 유지 |
-| DELETE `/v1/session` | 현재 토큰 폐기 |
+| PUT `/v1/session` | 현재 액세스 토큰으로 기기 복구 수단 등록 |
+| POST `/v1/session` | 등록한 기기 복구 토큰으로 같은 UID의 액세스 토큰 발급 |
+| DELETE `/v1/session` | 액세스·복구 토큰 폐기 |
 | GET `/v1/rooms` | 참여 중인 방 요약 `items` (최신 생성 순) |
 | POST `/v1/rooms` | `name,appointmentAtMillis` → 방 생성, 생성자를 방장·참여자로 등록 |
 | POST `/v1/rooms/join` | `code` → 실제 초대 코드로 참여, 중복 참여 방지 |
@@ -58,7 +68,7 @@ python3 server/api.py
 
 후보의 허용 필드: `name,address,category,region,source,providerCategory,latitude,longitude`. 이름·주소·업종은 필수다. 좌표는 함께 보내거나 둘 다 생략한다. 다른 지점은 주소가 다르면 별개 후보다. `sourceNote`, 개인 관심·방문 여부, 로컬 원본 파일 등 추가 필드는 공유하지 않는다. `category`는 식당·카페·전시·야외·쇼핑·기타로 정규화하며 네이버 원본 분류는 `providerCategory`에 보관한다.
 
-방 요약은 `id,code,name,appointmentAtMillis,ownerId,status,version,updatedAt,memberCount,candidateCount,courseCount`를 포함한다. 전체 상태의 참여자는 `members:[{id,nickname}]`, 후보에는 `id,addedById,addedBy,voters:[uid],revoters:[uid],commentCount`가 추가된다. 후보 의견은 별도 comments API로 읽는다. 방·후보 의견 항목은 `seq,authorId,author,text,createdAt`이며 `authorId == 내 UID`로 본인 말풍선을 구분한다. 일시는 Unix 밀리초, 코스 시간은 `HH:mm` 또는 빈 문자열이다. 날짜·시간 표시 변환은 Android에서 한다.
+방 요약은 `id,code,name,appointmentAtMillis,ownerId,status,version,updatedAt,memberCount,candidateCount,courseCount`를 포함한다. 전체 상태의 참여자는 `members:[{id,nickname}]`, 후보에는 `id,addedById,addedBy,voters:[uid],revoters:[uid],commentCount`가 추가된다. 후보 의견은 별도 comments API로 읽는다. 방·후보 의견 항목은 `seq,type,authorId,author,text,createdAt`이며 `authorId == 내 UID`로 본인 말풍선을 구분한다. 일시는 Unix 밀리초, 코스 시간은 `HH:mm` 또는 빈 문자열이다. 날짜·시간 표시 변환은 Android에서 한다.
 
 ## 투표와 코스 규칙
 
@@ -93,7 +103,7 @@ api.request("POST", "/v1/rooms/" + roomId + "/candidates",
 | 코스 편집·삭제 | `version`과 권한 확인, 409에서 다시 조회; 서버 응답 후 성공 표시 |
 | 보관함 → 후보 / 후보 → 보관함 | 전자는 `candidateBody`; 후자는 로컬 저장. 개인 메모는 업로드하지 않음 |
 
-동기화는 HTTP 조회 방식이다. 화면이 보이는 동안 3~5초 간격으로 해당 방을 조회하고 `version`이 바뀔 때 갱신한다. 화면 종료 시 중단하고 통신 오류 시 간격을 늘린다. 방 의견의 과거 전체 기록은 `after=0`부터 `hasMore`가 false일 때까지 읽는다. 이후 `nextAfter`를 보관해 새 의견만 읽는다. WebSocket·푸시 알림·백그라운드 동기화는 구현하지 않았다.
+동기화는 HTTP 조회 방식이다. 화면이 보이는 동안 마지막 방 버전으로 조회한다. 프론트의 3.5 → 7 → 15 → 30초 간격은 같은 버전일 때 적용하고, 새 전체 응답을 받으면 기본 간격으로 돌아간다. 화면 종료 시 중단하고 통신 오류 시 간격을 늘린다. 방 의견의 과거 전체 기록은 `after=0`부터 `hasMore`가 false일 때까지 읽는다. 이후 `nextAfter`를 보관해 새 의견만 읽는다. WebSocket·푸시 알림·백그라운드 동기화는 구현하지 않았다.
 
 주요 오류: 400 입력 오류, 401 인증 만료·누락, 403 권한 없음, 404 접근할 수 없는 방/후보/코드, 409 중복 키·버전 충돌·재투표 상태, 413 본문 크기 초과, 415 JSON 아님, 429 호출 제한, 503 저장소 사용 불가. 401에서 로컬 보관함을 지우거나 새 UID를 조용히 발급하지 않는다.
 

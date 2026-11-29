@@ -62,7 +62,7 @@ class ApiHandler(SearchHandler):
                 return
             result = self.server.store.call(self.command, parsed.path, data, token,
                 self.headers.get('Idempotency-Key', ''),
-                {key: value[0] for key, value in parse_qs(parsed.query).items()})
+                {key: value[0] for key, value in parse_qs(parsed.query, keep_blank_values=True).items()})
             self.reply(200, result)
         except SearchError as e:
             self.reply(e.status, {'error': {'code': 'SEARCH_UNAVAILABLE', 'message': e.message}})

@@ -1,5 +1,9 @@
 import unittest
-from identify import identify, allowed, instagram_image
+from email.message import Message
+from io import BytesIO
+from unittest.mock import patch
+from urllib.error import HTTPError
+from identify import identify, allowed, instagram_image, preview
 from visits import due, DAY_MS, KST_OFFSET_MS
 
 class IdentificationTest(unittest.TestCase):
@@ -11,6 +15,7 @@ class IdentificationTest(unittest.TestCase):
     def test_identity_requires_compatible_address_and_name(self):
         self.assertEqual('matched',self.check('상호: 나무집 성수점\n서울 성동구 성수로\n15'))
         self.assertEqual('matched',self.check('상호: 나무집 성수점\n서울 성동구 성수동 17-3'))
+        self.assertEqual('review',self.check('상호: 나무집 성수점\n부산 수영구\n성수로 15'))
         self.assertEqual('review',self.check('상호: 다른 가게\n서울 성동구 성수로 15'))
         self.assertEqual('review',self.check('상호: 나무집 성수점\n부산 수영구 성수로 15'))
         self.assertEqual('review',self.check('상호: 나무집 성수점\n서울 성동구 성수로 150'))
@@ -44,6 +49,35 @@ class IdentificationTest(unittest.TestCase):
         multi = identify(dict(text=caption + '\n' + other), self.fail)
         self.assertEqual([dict(name='동명 양과자점', address=address),
                           dict(name='다른 카페', address='마포구 동교로 15')], multi['mentions'])
+
+    def test_account_post_cat_heading(self):
+        url = 'https://www.instagram.com/seoulhotple/p/DgEaC5Hj4rP/'
+        self.assertEqual('https://www.instagram.com/p/DgEaC5Hj4rP/', allowed(url))
+        for route in ('/reel/', '/seoulhotple/reels/'):
+            self.assertEqual(allowed(url), allowed('https://instagram.com'+route+'DgEaC5Hj4rP/'))
+        self.assertFalse(allowed('https://instagram.com/a/b/p/DgEaC5Hj4rP/'))
+        self.assertFalse(allowed('https://seoulhotple.example/p/DgEaC5Hj4rP/'))
+        caption = '친구 데려가면 좋아요\n🐱 잠시\n📍 용산구 청파로 330-32'
+        shop = dict(self.SHOP, name='잠시', address='서울특별시 용산구 청파로 330-32')
+        def search(term):
+            self.assertEqual('용산구 잠시', term)
+            return [shop]
+        result = identify({'url':url}, search, lambda _: (caption,''))
+        self.assertEqual(('matched',[shop]), (result['state'],result['items']))
+
+    def test_public_preview_failure_diagnostics(self):
+        url = 'https://www.instagram.com/p/AbCdEf/'
+        for status, target, reason in [(429, '', 'http_error'), (403, '', 'http_error'),
+                                       (302, 'https://www.instagram.com/accounts/login/', 'login_redirect'),
+                                       (302, 'https://example.com/', 'unsupported_redirect')]:
+            headers = Message()
+            if target:
+                headers['Location'] = target
+            with patch('identify.build_opener') as opener, self.assertLogs('identify', level='WARNING') as logs:
+                opener.return_value.open.side_effect = HTTPError(url, status, 'error', headers, BytesIO())
+                self.assertEqual(('', ''), preview(url))
+            self.assertIn(f'provider=instagram reason={reason} status={status}', logs.output[0])
+            self.assertNotIn('AbCdEf', logs.output[0])
 
     def test_public_links_and_next_day(self):
         self.assertEqual('https://www.instagram.com/p/abcdef/',allowed('https://instagram.com/p/abcdef/?utm_source=a'))

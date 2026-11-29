@@ -1,4 +1,5 @@
 """Read public share previews and match text/OCR to Naver Local Search candidates."""
+import logging
 import re
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
@@ -13,7 +14,7 @@ ROAD = re.compile(r'([가-힣A-Za-z0-9·.]+(?:대로|로|길)(?:\s*\d+번?길)?\
 LOT = re.compile(r'([가-힣0-9]+(?:동|리)\s+(?:산\s*)?\d+(?:-\d+)?)(?!\d)')
 LABEL = re.compile(r'^(?:상호(?:명)?|가게(?:명)?|장소(?:명)?|매장(?:명)?|식당명)\s*[:：]\s*(.+)$')
 # A shop heading in a caption footer, immediately followed by a pinned street address.
-SHOP_HEADING = re.compile(r'^\s*[🧡💛💚💙💜🤎🖤🤍🩷🩵🩶♥❤🏠🏪☕🍽]️?\s*(.{1,60})$')
+SHOP_HEADING = re.compile(r'^\s*[🧡💛💚💙💜🤎🖤🤍🩷🩵🩶♥❤🏠🏪☕🍽🐱🐈🐾]️?\s*(.{1,60})$')
 HANDLE = r'@[a-zA-Z0-9_][a-zA-Z0-9_.]*'
 ACCOUNT_SUFFIX = re.compile(r'(?:[（(]\s*' + HANDLE + r'\s*[)）]|(?:^|\s)' + HANDLE + r')$')
 CAPTION_END = ' \t\r\n"\'“”‘’.,，。!！?？…'
@@ -53,7 +54,8 @@ def allowed(raw):
         if url.scheme != 'https' or url.username or url.password or url.port:
             return ''
         if url.hostname in ('www.instagram.com', 'instagram.com'):
-            match = re.fullmatch(r'/p/([A-Za-z0-9_-]{5,32})/?', url.path)
+            # 계정 이름이 낀 링크(/seoulhotple/p/ID/)와 릴스(/reel/ID/)도 /p/ID/ 로 정리
+            match = re.fullmatch(r'(?:/[A-Za-z0-9._]{1,30})?/(?:p|reel|reels)/([A-Za-z0-9_-]{5,32})/?', url.path)
             return 'https://www.instagram.com/p/' + match[1] + '/' if match else ''
         if url.hostname in HOSTS:
             if url.hostname == 'map.naver.com':
@@ -73,16 +75,26 @@ def allowed(raw):
 
 
 def preview(raw):
+    try:
+        host = urlsplit(raw).hostname
+    except ValueError:
+        host = None
+    provider = 'instagram' if host in ('instagram.com', 'www.instagram.com') else 'naver' if host in HOSTS else 'other'
+
+    def unavailable(reason, status=None):
+        logging.getLogger(__name__).warning('place_preview provider=%s reason=%s status=%s', provider, reason, status)
+        return '', ''
+
     link = allowed(raw)
+    if not link:
+        return unavailable('unsupported_url')
     opener = build_opener(NoRedirect)
     for _ in range(4):
-        if not link:
-            break
         try:
             req = Request(link, headers={'User-Agent':'MoaPlacePreview/1.0', 'Accept':'text/html'})
             with opener.open(req, timeout=4) as response:
                 if response.headers.get_content_type() != 'text/html':
-                    break
+                    return unavailable('non_html', response.status)
                 data = response.read(524288)
             meta = Metadata()
             meta.feed(data.decode('utf-8',errors='replace'))
@@ -90,22 +102,39 @@ def preview(raw):
                 name = re.sub(r'\s*[:|\-·]\s*네이버(?:\s*(?:지도|플레이스))?\s*$', '',
                               meta.fields.get('og:title', '')).strip()
                 if not name or name.replace(' ', '').casefold() in ('네이버', '네이버지도', '네이버플레이스', 'navermap'):
-                    break
+                    return unavailable('no_place_metadata', response.status)
                 description = meta.fields.get('og:description', '')
                 address = next((s for s in description.splitlines() if ROAD.search(s) or LOT.search(s)), '')
                 return ('상호: ' + name + '\n' + address).strip(), ''
             values = [meta.fields.get(k, '') for k in ('og:title','og:description','description')]
+            if any(v.strip().casefold() in ('login • instagram', 'login • instagram photos and videos',
+                                               'instagram에 로그인', '로그인 • instagram') for v in values):
+                return unavailable('login_required', response.status)
             caption = '\n'.join(dict.fromkeys(v for v in values if v and v.lower() not in ('instagram','네이버 지도','naver map')))
             image = meta.fields.get('og:image','')
-            return caption, image if instagram_image(image) else ''
+            image = image if instagram_image(image) else ''
+            if not caption and not image:
+                return unavailable('no_post_metadata', response.status)
+            return caption, image
         except HTTPError as e:
             with e:
                 if e.code not in (301,302,303,307,308):
-                    break
-                link = allowed(urljoin(link,e.headers.get('Location','')))
+                    return unavailable('http_error', e.code)
+                target = urljoin(link, e.headers.get('Location', ''))
+                try:
+                    dest = urlsplit(target)
+                    login = (provider == 'instagram' and dest.hostname in ('www.instagram.com', 'instagram.com')
+                             and dest.path.rstrip('/') == '/accounts/login')
+                    if login or (provider == 'naver' and dest.hostname == 'nid.naver.com'):
+                        return unavailable('login_redirect', e.code)
+                except ValueError:
+                    return unavailable('invalid_redirect', e.code)
+                link = allowed(target)
+                if not link:
+                    return unavailable('unsupported_redirect', e.code)
         except (URLError,OSError,ValueError):
-            break
-    return '', ''
+            return unavailable('network_error')
+    return unavailable('too_many_redirects')
 
 
 def instagram_image(raw):
@@ -155,6 +184,21 @@ def name_rank(name, candidate):
     return 2
 
 
+def address_context(evidence):
+    # Qualify a road or lot number using its address line. Caption words like 친구 are not districts.
+    lines = []
+    for pattern in (ROAD, LOT):
+        for match in pattern.finditer(evidence):
+            start = evidence.rfind('\n', 0, match.start()) + 1
+            if start:
+                previous = evidence.rfind('\n', 0, start - 1) + 1
+                prefix = evidence[previous:start].strip(' 📍()\t\r\n')
+                if re.fullmatch(r'(?:서울|부산|대구|인천|광주|대전|울산|세종|' + AREA + r')(?:\s+' + AREA + r')*', prefix):
+                    start = previous
+            lines.append(evidence[start:match.end()])
+    return '\n'.join(lines)
+
+
 def address_matches(place, evidence, addresses):
     # A repeated road + number in another district is insufficient evidence.
     districts = set(re.findall(r'(?:^|\s)([가-힣]+구)\s', evidence))
@@ -196,6 +240,7 @@ def identify(data, search=search_naver, get_preview=preview):
     lines = [s.strip(' \t📍#“”"') for s in evidence.splitlines() if s.strip()]
     labeled = [name for s in lines if (m := LABEL.match(s)) and (name := place_name(m[1]))]
     addresses = [m[1] for pattern in (ROAD,LOT) for m in pattern.finditer(evidence)]
+    address_text = address_context(evidence) if addresses else ''
     marked = []
     original_lines = evidence.splitlines()
     for i, line in enumerate(original_lines):
@@ -255,14 +300,14 @@ def identify(data, search=search_naver, get_preview=preview):
         lookup(primary)
     if not query and not labeled and len(names) > 1:
         lookup(names[1])
-    if addresses and not any(name_rank(primary, item['name']) < 2 and address_matches(item, evidence, addresses)
+    if addresses and not any(name_rank(primary, item['name']) < 2 and address_matches(item, address_text, addresses)
                              for item in items.values()):
         lookup(addresses[0])
     strong = [p for p in items.values() if any(compact(p['name'])==compact(n) for n in names)
-              and address_matches(p, evidence, addresses)]
+              and address_matches(p, address_text, addresses)]
     matched = len(strong)==1 and len(set(map(compact,addresses)))==1 and len(set(map(compact,labeled)))<=1 and not query
     ordered = strong + sorted((p for p in items.values() if p not in strong),
-                              key=lambda p: (not (addresses and address_matches(p, evidence, addresses)
+                              key=lambda p: (not (addresses and address_matches(p, address_text, addresses)
                                                   and name_rank(primary, p['name']) < 2),
                                              name_rank(primary, p['name'])))
     return dict(state='matched' if matched else 'review' if ordered else 'needs_input',
