@@ -111,7 +111,8 @@ public class ArchiveActivity extends AppCompatActivity {
 
         toolbar = findViewById(R.id.archive_toolbar);
         toolbar.setNavigationOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
-        if (getIntent().getBooleanExtra(EXTRA_FROM_TAB, false)) toolbar.setNavigationIcon(null);
+        // 아래 탭이 있으니 검색창 안의 ‹ 는 뺀다 (뒤로 가기는 시스템 뒤로)
+        toolbar.setNavigationIcon(null);
         findViewById(R.id.archive_nav_rooms).setOnClickListener(v -> openRoomsTab(false));
         findViewById(R.id.archive_nav_my).setOnClickListener(v -> {
             startActivity(new Intent(this, com.example.androidproject.ui.my.MyActivity.class));
@@ -122,6 +123,17 @@ public class ArchiveActivity extends AppCompatActivity {
             toolbar.getMenu().add(0, 7001, 1, "테스트: 예시 장소 추가");
         }
         toolbar.getMenu().findItem(R.id.action_toggle_empty).setVisible(com.example.androidproject.BuildConfig.DEBUG);
+        // 검색창 안의 ⋮ (테스트 메뉴)는 숨기고, 디버그에서만 '저장한 장소 N'을 길게 눌러 연다
+        final android.view.Menu debugMenu = toolbar.getMenu();
+        for (int i = 0; i < debugMenu.size(); i++) debugMenu.getItem(i).setVisible(false);
+        if (com.example.androidproject.BuildConfig.DEBUG) findViewById(R.id.archive_count).setOnLongClickListener(v -> {
+            android.widget.PopupMenu pm = new android.widget.PopupMenu(this, v);
+            pm.getMenu().add(0, 7001, 0, "테스트: 예시 장소 추가");
+            pm.getMenu().add(0, R.id.action_toggle_empty, 1, getString(R.string.archive_test_toggle_empty));
+            pm.setOnMenuItemClickListener(this::onToolbarItem);
+            pm.show();
+            return true;
+        });
         toolbar.setOnMenuItemClickListener(this::onToolbarItem);
 
         filterGroup = findViewById(R.id.archive_filter);
