@@ -51,7 +51,8 @@ def allowed(raw):
         if url.scheme != 'https' or url.username or url.password or url.port:
             return ''
         if url.hostname in ('www.instagram.com', 'instagram.com'):
-            match = re.fullmatch(r'/p/([A-Za-z0-9_-]{5,32})/?', url.path)
+            # 계정 이름이 낀 링크(/seoulhotple/p/ID/)와 릴스(/reel/ID/)도 /p/ID/ 로 정리
+            match = re.fullmatch(r'(?:/[A-Za-z0-9._]{1,30})?/(?:p|reel|reels)/([A-Za-z0-9_-]{5,32})/?', url.path)
             return 'https://www.instagram.com/p/' + match[1] + '/' if match else ''
         if url.hostname in HOSTS:
             if url.hostname == 'map.naver.com':
