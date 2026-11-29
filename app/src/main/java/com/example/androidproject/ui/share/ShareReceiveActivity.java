@@ -96,7 +96,8 @@ public class ShareReceiveActivity extends FormActivity {
             // 처음 연 자료는 바로 찾아본다 (서버가 꺼져 있으면 공유 글·캡처 글자로 추정)
             if(s.placeId.isEmpty()&&s.analysis==null&&s.status.equals("확인 필요")
                     &&(!s.text.trim().isEmpty()||!s.imageFile.isEmpty())&&AUTO.add(s.id)){
-                SourceAnalysis.start(this,s,"");s=repo.find(sourceId);
+                // 검색 결과 링크면 그 검색어로 바로 장소 검색 (링크 페이지는 서버가 못 읽는 경우가 많아서)
+                SourceAnalysis.start(this,s,ShareTextParser.searchQuery(s.text));s=repo.find(sourceId);
             }
             rendered=stamp(s);
             if(!s.placeId.isEmpty()){renderLinked(s);return;}
@@ -298,10 +299,40 @@ public class ShareReceiveActivity extends FormActivity {
         else if(state==1)dot.setBackgroundResource(R.drawable.bg_step_now);
         else dot.setBackgroundResource(R.drawable.bg_field_round);
         dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(dot,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        if(state==1){
+            // 진행 중인 단계: 빈 동그라미 대신 도는 스피너
+            com.google.android.material.progressindicator.CircularProgressIndicator spin=
+                    new com.google.android.material.progressindicator.CircularProgressIndicator(this);
+            spin.setIndeterminate(true);spin.setIndicatorSize(dp(22));spin.setTrackThickness(dp(3));
+            spin.setIndicatorColor(getColor(R.color.blue_600));spin.setTrackColor(getColor(R.color.tint_blue));
+            spin.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout box=new FrameLayout(this);
+            box.addView(spin,new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
+            row.addView(box,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        }else row.addView(dot,new LinearLayout.LayoutParams(dp(24),dp(24)));
         TextView t=small(text,state==0?R.color.text_faint:state==1?R.color.blue_600:R.color.gray_900);t.setTextSize(15);if(state>0)bold(t);
         LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(-2,-2);tl.leftMargin=dp(12);row.addView(t,tl);
+        if(state==1)waveText(t);
         return row;
+    }
+
+    /** 진행 중인 단계 글자 위로 밝은 띠가 왼쪽 → 오른쪽으로 흘러가는 물결 */
+    private void waveText(TextView t){
+        int base=getColor(R.color.blue_600),light=0xFFA9B8FF;
+        android.animation.ValueAnimator wave=android.animation.ValueAnimator.ofFloat(0f,1f);
+        wave.setDuration(1400);wave.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        wave.setInterpolator(new android.view.animation.LinearInterpolator());
+        wave.addUpdateListener(an->{
+            float w=t.getWidth();if(w<=0)return;
+            float band=w*0.35f,x=-band+(w+2*band)*(float)an.getAnimatedValue();
+            t.getPaint().setShader(new android.graphics.LinearGradient(x-band,0,x+band,0,
+                    new int[]{base,light,base},new float[]{0f,0.5f,1f},android.graphics.Shader.TileMode.CLAMP));
+            t.invalidate();
+        });
+        t.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View v){wave.start();}
+            @Override public void onViewDetachedFromWindow(View v){wave.cancel();t.getPaint().setShader(null);}
+        });
     }
 
     // ---------- 찾은 장소 확인 ----------
@@ -375,15 +406,18 @@ public class ShareReceiveActivity extends FormActivity {
         int count=items==null?0:items.length();
         h1(count>0?"찾는 장소가 있나요?":"어떤 장소를 찾을까요?").setId(R.id.source_status);
         sub(count>1?"검색된 "+count+"곳의 상호와 주소를 확인해 주세요":count==1?"이 장소가 아니라면 다시 찾아봐요":"장소 이름이나 주소로 찾아봐요");
+        staleOnSearch.clear();
         searchRow(s);
         if(count>0){
             if(chosen>=count)chosen=0;
             for(int i=0;i<count;i++){
                 JSONObject item=items.optJSONObject(i);final int index=i;
-                add(choice(item.optString("name"),item.optString("address")+categorySuffix(item.optString("category")),i==chosen,v->{chosen=index;render();}),i==0?18:10);
+                View c=choice(item.optString("name"),item.optString("address")+categorySuffix(item.optString("category")),i==chosen,v->{chosen=index;render();});
+                add(c,i==0?18:10);staleOnSearch.add(c);
             }
         }
         previousLink(s);
+        previewRetry(s,s.analysis);
         LinearLayout foot=new LinearLayout(this);foot.setGravity(android.view.Gravity.CENTER_VERTICAL);foot.setPadding(0,dp(6),0,0);
         TextView q=small("찾는 곳이 없나요?",R.color.gray_500);q.setTextSize(14);foot.addView(q,new LinearLayout.LayoutParams(0,-2,1f));
         TextView manual=link("직접 입력하기",R.color.blue_600);bold(manual);
@@ -397,8 +431,19 @@ public class ShareReceiveActivity extends FormActivity {
                 saveFound(s,item,item.optString("name"),item.optString("address"),PlaceSearchResult.archiveCategory(item.optString("category")),null);
             });
             ((LinearLayout.LayoutParams)save.getLayoutParams()).topMargin=dp(20);
+            staleOnSearch.add(save);
         }
     }
+    /** 인스타 미리보기(카드뉴스 첫 장)를 폰 OCR로 읽어 다시 찾기 */
+    private void previewRetry(SharedSource s,JSONObject a){
+        if(a==null||a.optString("previewImage").isEmpty())return;
+        TextView retry=link("미리보기 사진에서 다시 찾기",R.color.blue_600);bold(retry);retry.setGravity(android.view.Gravity.START);
+        retry.setOnClickListener(v->{try{SourceAnalysis.start(this,s,"","","",true);render();}catch(Exception e){error(e);}});
+        add(retry,14);
+    }
+
+    /** 다시 검색하면 숨길 예전 후보 줄·저장 버튼 (새 결과만 보이게) */
+    private final java.util.List<View> staleOnSearch=new java.util.ArrayList<>();
 
     /** 글에 장소가 여러 개 나온 경우: 하나를 고르면 그 장소로 다시 찾는다 */
     private void renderMentions(SharedSource s,JSONArray mentions){
@@ -426,9 +471,7 @@ public class ShareReceiveActivity extends FormActivity {
         sub(why);
         previousLink(s);
         searchRow(s);
-        if(a!=null&&!a.optString("previewImage").isEmpty())
-            bigButton("미리보기 사진에서 다시 찾기",android.view.View.generateViewId(),false,v->{
-                try{SourceAnalysis.start(this,s,"","","",true);render();}catch(Exception e){error(e);}});
+        previewRetry(s,a);
         if(!s.status.equals("저장 실패")&&(a==null||s.status.equals("분석 실패"))&&(!s.text.trim().isEmpty()||!s.imageFile.isEmpty()))
             bigButton("다시 찾아보기",android.view.View.generateViewId(),false,v->analyze(s,""));
         bigButton(s.imageFile.isEmpty()?"캡처로 찾기":"캡처 다시 고르기",R.id.source_image,false,v->pick.launch(new String[]{"image/*"}));
@@ -477,16 +520,57 @@ public class ShareReceiveActivity extends FormActivity {
         LinearLayout.LayoutParams ql=new LinearLayout.LayoutParams(0,-2,1f);ql.leftMargin=dp(8);row.addView(q,ql);
         MaterialButton go=new MaterialButton(this);go.setText("찾기");go.setMinHeight(dp(40));go.setMinimumHeight(dp(40));
         go.setBackgroundTintList(android.content.res.ColorStateList.valueOf(getColor(R.color.white)));go.setTextColor(getColor(R.color.gray_700));
+        // 결과는 화면을 바꾸지 않고 검색창 바로 아래에 (그냥 지도 검색이라 '찾는 중' 화면까지 갈 필요 없음)
+        LinearLayout results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
         View.OnClickListener search=v->{
             String text=q.getText().toString().trim();
             if(text.isEmpty()||text.length()>100){q.setError("장소 이름이나 주소를 100자 이내로 적어 주세요.");return;}
-            pickingOther=false;chosen=0;analyze(s,text);
+            hideKeyboard(q);
+            inlineSearch(s,text,results);
         };
         go.setOnClickListener(search);
         q.setOnEditorActionListener((v,action,e)->{if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;search.onClick(v);return true;});
         row.addView(go,new LinearLayout.LayoutParams(-2,-2));
         row.setMinimumHeight(dp(52));
         add(row,20);
+        add(results,4);
+    }
+
+    private int searchGeneration;
+    /** 검색창 아래에 지도 검색 결과를 바로 보여 주고, 고르면 보관함에 저장 + 이 자료와 연결 */
+    private void inlineSearch(SharedSource s,String text,LinearLayout results){
+        int generation=++searchGeneration;
+        for(View old:staleOnSearch)old.setVisibility(View.GONE);
+        results.removeAllViews();
+        com.example.androidproject.common.Skeleton.show(results,3);
+        new Thread(()->{
+            java.util.List<com.example.androidproject.data.PlaceSearchResult> found=null;String failure=null;
+            try{found=new com.example.androidproject.data.PlaceSearchClient().search(text);}
+            catch(Exception e){failure=e.getMessage()==null?"검색하지 못했어요. 잠시 후 다시 시도해 주세요.":e.getMessage();}
+            final java.util.List<com.example.androidproject.data.PlaceSearchResult> list=found;final String error=failure;
+            runOnUiThread(()->{
+                if(isFinishing()||generation!=searchGeneration)return;
+                results.removeAllViews();
+                if(error!=null||list==null||list.isEmpty()){
+                    TextView none=small(error!=null?error:"‘"+text+"’로 찾은 장소가 없어요. 다른 이름이나 주소로 찾아보세요.",R.color.gray_500);
+                    none.setPadding(dp(4),dp(10),0,dp(4));results.addView(none);return;
+                }
+                for(int i=0;i<Math.min(5,list.size());i++){
+                    com.example.androidproject.data.PlaceSearchResult r=list.get(i);
+                    View c=choice(r.name,(r.category.isEmpty()?"":com.example.androidproject.data.ShareTextParser.shortCategory(r.category)+" · ")+r.address,false,v->{
+                        try{Place saved=new PlaceRepository(this).saveSearchResult(r.toPlace());link(s,saved);render();}
+                        catch(Exception e){error(e);}
+                    });
+                    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
+                    results.addView(c,lp);
+                }
+            });
+        }).start();
+    }
+
+    private void hideKeyboard(View v){
+        android.view.inputmethod.InputMethodManager im=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        if(im!=null)im.hideSoftInputFromWindow(v.getWindowToken(),0);
     }
 
     /** 이 지도 링크로 전에 저장한 장소가 있으면 바로 연결 */

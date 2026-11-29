@@ -15,6 +15,8 @@ public final class ShareTextParser {
 
     public static final class Guess {
         public String name = "", address = "", region = "", category = "";
+        /** 📍 나 따옴표처럼 '이게 상호'라는 표시가 있어서 믿을 만한 이름인지 */
+        public boolean sureName;
         public boolean found() { return !name.isEmpty() || !address.isEmpty(); }
     }
 
@@ -39,10 +41,17 @@ public final class ShareTextParser {
         }
         // 1) 주소: 처음 나오는 주소 모양의 줄
         int addressLine = -1;
+        String beforeAddress = "";
         for (int i = 0; i < lines.size() && addressLine < 0; i++) {
-            Matcher m = ADDRESS.matcher(lines.get(i).replace("📍", " ").trim());
-            if (m.find()) { g.address = clean(m.group()); addressLine = i; }
+            String line = lines.get(i).replace("📍", " ").trim();
+            Matcher m = ADDRESS.matcher(line);
+            if (m.find()) {
+                g.address = address(m.group()); addressLine = i;
+                // 구글 지도: '대림창고 · 대한민국 서울특별시 …' 처럼 한 줄에 상호와 주소가 같이 온다
+                beforeAddress = line.substring(0, m.start()).replace("대한민국", "").replaceAll("[\\s·,|\\-]+$", "").trim();
+            }
         }
+        if (beforeAddress.length() > 0 && beforeAddress.length() <= 30 && !isAppName(beforeAddress)) g.name = cut(clean(beforeAddress));
         // 2) 상호: 📍 뒤의 글자 → 없으면 [네이버 지도] 같은 머리표를 뗀 첫 줄 (주소 줄·해시태그·긴 문장 제외)
         for (String line : lines) {
             int pin = line.indexOf("📍");
@@ -53,6 +62,7 @@ public final class ShareTextParser {
         if (g.name.isEmpty()) {
             for (int i = 0; i < lines.size(); i++) {
                 if (i == addressLine) continue;
+                if (lines.get(i).startsWith("대한민국")) continue;
                 String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
                 if (line.isEmpty() || line.startsWith("#") || isAppName(line)) continue;
                 if (line.length() > 30 || line.contains("공유") || ADDRESS.matcher(line).find()) continue;
@@ -63,6 +73,8 @@ public final class ShareTextParser {
             String[] parts = g.address.split("\\s+");
             if (parts.length >= 2) g.region = shortProvince(parts[0]) + " " + parts[1];
         }
+        // 네이버·구글·다음 검색 결과 링크: 주소창의 검색어가 곧 상호 (예: search.naver.com/…?query=돗가비화로)
+        if (g.name.isEmpty()) g.name = cut(searchQuery(text));
         g.category = category(text);
         return g;
     }
@@ -71,16 +83,34 @@ public final class ShareTextParser {
      * 공유 원본 하나에 대한 추정: 공유 글을 먼저 보고, 못 찾으면 캡처에서 OCR로 읽은 글자를 본다.
      * analysis 가 서버 결과(state 가 local 이 아님)면 서버 후보를 쓰므로 여기서는 비워 둔다.
      */
+    private static final Pattern SEARCH_URL = Pattern.compile(
+            "https?://(?:m\\.)?(?:search\\.naver\\.com|(?:www\\.)?google\\.[a-z.]+/search|m?\\.?search\\.daum\\.net)\\S*?[?&](?:query|q)=([^&\\s#]+)");
+
+    /** 공유 글 안의 검색 결과 링크에서 검색어를 꺼낸다. 없으면 빈 문자열 */
+    public static String searchQuery(String text) {
+        if (text == null) return "";
+        Matcher m = SEARCH_URL.matcher(text);
+        if (!m.find()) return "";
+        try {
+            String q = java.net.URLDecoder.decode(m.group(1), "UTF-8").trim();
+            return q.length() > 40 ? "" : q;
+        } catch (Exception e) { return ""; }
+    }
+
     public static Guess parseSource(String text, org.json.JSONObject analysis) {
-        if (analysis != null && !analysis.optString("state").isEmpty() && !"local".equals(analysis.optString("state")))
-            return new Guess();
+        // 서버가 후보를 준 경우만 서버 결과를 쓴다. 서버가 '못 찾음'이면 공유 글·캡처 글자로라도 추정한다
+        // (네이버 지도 공유 글에는 상호·주소가 들어 있는데, 서버가 못 찾으면 버려지던 문제)
+        if (analysis != null) {
+            org.json.JSONArray items = analysis.optJSONArray("items");
+            if (items != null && items.length() > 0) return new Guess();
+        }
         Guess g = parse(text);
         if (g.found() || analysis == null) return g;
         return parseOcr(analysis.optString("ocrText"));
     }
 
     private static final Pattern UI_WORDS = Pattern.compile(
-            ".*(팔로우|팔로잉|좋아요|댓글|공유|저장|리뷰|길찾기|출발|도착|전화|영업|메뉴|사진|더보기|광고|게시물|검색|홈|알림|방문자).*");
+            ".*(팔로우|팔로잉|좋아요|댓글|공유|저장|리뷰|길찾기|출발|도착|전화|영업|메뉴|사진|더보기|광고|게시물|검색|홈|알림|방문자|휴무|요약|대기|거리뷰|내비게이션|예약|쿠폰|주문|배달|포장|지도).*");
     private static final Pattern NOT_A_NAME = Pattern.compile("^[0-9:.,%\\s\\-/()]+$|^[0-9]{1,2}:[0-9]{2}.*");
 
     /**
@@ -98,19 +128,42 @@ public final class ShareTextParser {
         int addressLine = -1;
         for (int i = 0; i < lines.size() && addressLine < 0; i++) {
             Matcher m = ADDRESS.matcher(lines.get(i).replace("📍", " ").trim());
-            if (m.find()) { g.address = clean(m.group()); addressLine = i; }
+            if (m.find()) { g.address = address(m.group()); addressLine = i; }
         }
         for (String line : lines) {
             int pin = line.indexOf("📍");
             if (pin < 0) continue;
             String after = clean(line.substring(pin + "📍".length()));
-            if (!after.isEmpty() && !ADDRESS.matcher(after).lookingAt()) { g.name = cut(after); break; }
+            if (!after.isEmpty() && !ADDRESS.matcher(after).lookingAt()) { g.name = cut(after); g.sureName = true; break; }
         }
-        if (g.name.isEmpty() && addressLine > 0) {
-            for (int i = addressLine - 1; i >= Math.max(0, addressLine - 4); i--) {
+        // 카드뉴스는 상호를 따옴표로 감싸는 경우가 많다: 연남 '동명 양과자점'
+        if (g.name.isEmpty()) {
+            for (String line : lines) {
+                Matcher q = QUOTED.matcher(line);
+                if (q.find() && !HANDLE.matcher(q.group(1)).matches() && !ADDRESS.matcher(q.group(1)).find()) { g.name = q.group(1).trim(); g.sureName = true; break; }
+            }
+        }
+        // 주소 위쪽 → 아래쪽 순서로 가까운 짧은 줄 (OCR은 큰 글씨·작은 글씨 순서를 바꿔 읽기도 한다)
+        if (g.name.isEmpty() && addressLine >= 0) {
+            for (int d = 1; d <= 4 && g.name.isEmpty(); d++) {
+                for (int i : new int[]{addressLine - d, addressLine + d}) {
+                    if (i < 0 || i >= lines.size()) continue;
+                    String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
+                    // '연남' '성수' 처럼 동네 이름만 있는 두 글자 줄은 상호로 안 고른다
+                    if (line.replace(" ", "").length() < 3 || line.length() > 20 || line.startsWith("#") || isAppName(line)) continue;
+                    if (NOT_A_NAME.matcher(line).matches() || UI_WORDS.matcher(line).matches()) continue;
+                    if (HANDLE.matcher(line).matches() || DOMAIN.matcher(line).find() || ADDRESS.matcher(line).find()) continue;
+                    g.name = cut(line); break;
+                }
+            }
+        }
+        // 그래도 없으면 위에서부터 상호처럼 생긴 첫 줄 (검색창·제목: '군산 순돌이곱창')
+        if (g.name.isEmpty()) {
+            for (int i = 0; i < lines.size() && (addressLine < 0 || i < addressLine); i++) {
                 String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
-                if (line.length() < 2 || line.length() > 20 || line.startsWith("#") || isAppName(line)) continue;
+                if (line.replace(" ", "").length() < 3 || line.length() > 20 || line.startsWith("#") || isAppName(line)) continue;
                 if (NOT_A_NAME.matcher(line).matches() || UI_WORDS.matcher(line).matches()) continue;
+                if (HANDLE.matcher(line).matches() || DOMAIN.matcher(line).find() || !line.matches(".*[가-힣A-Za-z].*")) continue;
                 g.name = cut(line); break;
             }
         }
@@ -124,15 +177,54 @@ public final class ShareTextParser {
 
     private static boolean isAppName(String line) {
         String l = line.replace(" ", "");
-        return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램");
+        return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램") || l.equals("구글지도") || l.equals("Google지도") || l.equals("GoogleMaps");
     }
     private static String clean(String s) {
         return s.replace("📍", "").replaceAll("^[\\s:·|>\\-]+", "").replaceAll("[\\s|]+$", "").trim();
     }
     /** 상호 뒤의 '· 카페' '| 성수' 같은 꼬리는 자른다 */
     private static String cut(String s) {
+        // 카드뉴스: 연남 '동명 양과자점' → 따옴표 안이 상호
+        Matcher q = QUOTED.matcher(s);
+        if (q.find() && q.group(1).trim().length() >= 2) return q.group(1).trim();
         String[] parts = s.split("\\s[|·]\\s");
         return parts[0].trim();
+    }
+    /** 계정 이름·워터마크처럼 영문·숫자·밑줄만 있는 줄 (dm_sweetshop, MIMI, blog dm_sweetshop) */
+    // 영어 상호(BLUE BOTTLE, Cafe Onion)는 살리고, 밑줄·@·blog 가 붙었거나 소문자 한 단어인 계정 이름만
+    /** 브라우저 주소창 글자: m.search.naver.com/search */
+    private static final Pattern DOMAIN = Pattern.compile("[A-Za-z0-9-]+\\.(com|net|kr|co|me|io)\\b");
+    private static final Pattern HANDLE = Pattern.compile("^(?:blog\\s+)?@?(?:[A-Za-z0-9.]*_[A-Za-z0-9_.]*|@[A-Za-z0-9_.]+|[a-z0-9.]+)$");
+
+    /** 서버에 보낼 OCR 글: 계정 이름·워터마크 줄을 뺀다 (서버가 맨 위 줄을 상호로 잡아서 엉뚱한 가게가 나오던 문제) */
+    public static String cleanOcr(String ocr) {
+        if (ocr == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String raw : ocr.replace("\r", "").split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || HANDLE.matcher(line).matches() || DOMAIN.matcher(line).find()) continue;
+            // 지도 앱 버튼·안내 줄(전화, 길찾기, 공유, 오늘 휴무…)은 빼되, 주소 줄은 남긴다
+            if (UI_WORDS.matcher(line).matches() && !ADDRESS.matcher(line).find()) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append(line);
+        }
+        return out.toString();
+    }
+
+    /** 네이버 업종 '카페,디저트>베이커리' → '베이커리' */
+    public static String shortCategory(String category) {
+        if (category == null) return "";
+        String c = category.trim();
+        int gt = c.lastIndexOf('>');
+        return gt >= 0 ? c.substring(gt + 1).trim() : c;
+    }
+
+    private static final Pattern QUOTED = Pattern.compile("['‘’\"“”「『]([^'‘’\"“”」』]{2,30})['‘’\"“”」』]");
+    /** 주소 뒤의 '/ 매장은 5월까지 휴무' 같은 꼬리는 자른다 */
+    private static String address(String s) {
+        String a = clean(s).split("\\s*[/|·∨⌄]\\s*")[0].trim();
+        // 지도 앱 캡처: '전북 군산시 우체통거리2길 43-9 지도 내비게이션' 의 버튼 글자 떼기
+        return a.replaceAll("(\\s+(지도|내비게이션|거리뷰|길찾기|주소복사|복사|공유|더보기))+$", "").trim();
     }
     private static String shortProvince(String p) {
         if (p.length() <= 2) return p;

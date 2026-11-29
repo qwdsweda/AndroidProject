@@ -114,30 +114,49 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);
         state.putBoolean("candidate_map",candidateMap);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
-    @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null && previewReady)fetch();}
+    @Override protected void onResume(){super.onResume();active=true;idle=0;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null && previewReady)fetch();}
     @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);if(map!=null)map.onPause();if(courseMap!=null)courseMap.onPause();super.onPause();}
     @Override protected void onDestroy(){loader.hide();if(api!=null)api.close();if(map!=null)map.close();if(courseMap!=null)courseMap.close();super.onDestroy();}
-    private void schedule(){clock.removeCallbacksAndMessages(null);if(active)clock.postDelayed(this::fetch,offline?8000:3500);}
+    /**
+     * 다시 불러오기 간격: 바뀐 게 없을수록 천천히 (3.5초 → 7초 → 15초 → 30초),
+     * 연결이 끊기면 8초부터 두 배씩 최대 1분. 무언가 바뀌거나 내가 고치면 다시 빠르게.
+     */
+    private int idle, failures;
+    private boolean stopped;
+    private long nextDelay(){
+        if(offline)return Math.min(60000L,8000L<<Math.min(failures-1,3));
+        return idle<3?3500:idle<8?7000:idle<20?15000:30000;
+    }
+    private void schedule(){clock.removeCallbacksAndMessages(null);if(active && !stopped)clock.postDelayed(this::fetch,nextDelay());}
+    /** 방이 지워졌거나(404) 나갔거나(403) 하면 계속 묻지 않고 알려 준 뒤 닫는다 */
+    private boolean gone(Exception e){
+        if(!(e instanceof com.example.androidproject.data.RoomApi.ApiException))return false;
+        int s=((com.example.androidproject.data.RoomApi.ApiException)e).status;
+        if(s!=404 && s!=403 && s!=401)return false;
+        stopped=true;clock.removeCallbacksAndMessages(null);
+        android.widget.Toast.makeText(this,TeamCalls.message(e),android.widget.Toast.LENGTH_LONG).show();
+        setResult(RESULT_OK);finish();
+        return true;
+    }
+    private org.json.JSONObject revote(){org.json.JSONObject r=room==null?null:room.optJSONObject("revote");return r==null?new org.json.JSONObject():r;}
     private void fetch(){
-        if(!active || reading)return;
+        if(!active || reading || stopped)return;
         if(busy()){schedule();return;}
         reading=true;
         if(room==null)loader.show(this,"약속방을 여는 중이에요");
-        api.request("GET",path,null,null,TeamCalls.callback(data->{
-            reading=false;loader.hide();boolean changed=offline || room==null || data.optInt("version")>room.optInt("version");
-            offline=false;if(changed)apply(data);schedule();
-        },e->{
-            reading=false;loader.hide();
-            if (e instanceof RoomApi.ApiException) {
-                int status = ((RoomApi.ApiException)e).status;
-                if (status == 401 || status == 403 || status == 404) {
-                    android.widget.Toast.makeText(this, TeamCalls.message(e), android.widget.Toast.LENGTH_LONG).show();
-                    finish();
-                    return;
-                }
-            }
-            offline=true;render();schedule();
-        }));
+        String pollPath = room == null ? path : path + "?since=" + room.optLong("version");
+        api.request("GET",pollPath,null,null,TeamCalls.callback(data->{
+            reading=false;
+            loader.hide();
+            boolean wasOffline = offline;
+            boolean changed = !data.optBoolean("unchanged") && (room == null || data.optLong("version") > room.optLong("version"));
+            offline = false;
+            failures = 0;
+            idle = changed || wasOffline ? 0 : Math.min(idle + 1, 20);
+            if (changed) apply(data);
+            else if (wasOffline) render();
+            schedule();
+        },e->{reading=false;loader.hide();if(gone(e))return;offline=true;failures++;render();schedule();}));
     }
     private void apply(JSONObject data){
         if(room!=null && data.optInt("version")<room.optInt("version"))return;
@@ -145,7 +164,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     private void write(String method,String suffix,JSONObject data,Runnable success){
         if(busy() || room==null)return;
-        edits.write(api,method,path+suffix,data,r->{offline=false;apply(r); if(success!=null)success.run();schedule();},
+        edits.write(api,method,path+suffix,data,r->{offline=false;idle=0;failures=0;apply(r); if(success!=null)success.run();schedule();},
             e->{notice(TeamCalls.message(e));render();fetch();});
     }
     private boolean busy() {
@@ -156,8 +175,9 @@ public final class SharedRoomActivity extends AppCompatActivity {
         String suffix = confirming ? "/confirm" : "/draft";
         edits.write(api, "POST", path + suffix, body("version", displayed.optInt("version")), updated -> {
             offline = false;
+            idle = failures = 0;
             apply(updated);
-            tab = room.optJSONObject("revote").length() > 0 ? 0 : 2;
+            tab = revote().length() > 0 ? 0 : 2;
             render();
             if (active && confirming) showDone();
             schedule();
@@ -204,7 +224,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
                 || before.optInt("round") != after.optInt("round")
                 || before.optLong("appointmentAtMillis") != after.optLong("appointmentAtMillis")) return false;
         JSONArray stops = after.optJSONArray("course");
-        if (stops == null || (confirming ? stops.length() == 0 || after.optJSONObject("revote").length() > 0 : stops.length() > 0)) return false;
+        if (stops == null || (confirming ? stops.length() == 0 || (after.optJSONObject("revote") != null && after.optJSONObject("revote").length() > 0) : stops.length() > 0)) return false;
         String key = confirming ? "course" : "candidates";
         JSONArray oldItems = before.optJSONArray(key), items = after.optJSONArray(key);
         if (oldItems == null || items == null || oldItems.length() != items.length()) return false;
@@ -244,7 +264,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     private boolean owner(){return room!=null && api.userId().equals(room.optString("ownerId"));}
     private JSONArray votes(JSONObject c){
-        JSONArray tie=room.optJSONObject("revote").optJSONArray(c.optString("category"));
+        JSONArray tie=revote().optJSONArray(c.optString("category"));
         return c.optJSONArray(contains(tie,c.optString("id"))?"revoters":"voters");
     }
     private static boolean contains(JSONArray a,String id){if(a!=null)for(int i=0;i<a.length();i++)if(id.equals(a.optString(i)))return true;return false;}
@@ -286,7 +306,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
                 (tab==2?hasCourse && !confirmed:array("candidates").length()>0)));
         findViewById(R.id.action_secondary).setEnabled(!offline);
         visible(R.id.action_primary,!(tab==2 && !hasCourse));
-        boolean tie=room.optJSONObject("revote").length()>0;
+        boolean tie=revote().length()>0;
         visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
         if(tab==2)CourseEmpty.show(this,array("course").length()==0,()->{tab=0;render();});
         visible(R.id.course_hint,false);
@@ -367,15 +387,15 @@ public final class SharedRoomActivity extends AppCompatActivity {
         dialog.getButton(-1).setEnabled(!"취소".equals(room.optString("status")) && eligible(c));
     }
     private boolean eligible(JSONObject c){
-        JSONObject tie=room.optJSONObject("revote");
+        JSONObject tie=revote();
         return tie.length()==0 || contains(tie.optJSONArray(c.optString("category")),c.optString("id"));
     }
 
     private void bindCandidate(View item,JSONObject c) {
         JSONArray voters=votes(c);
         boolean mine=contains(voters,api.userId());
-        JSONArray tie=room.optJSONObject("revote").optJSONArray(c.optString("category"));
-        boolean eligible=room.optJSONObject("revote").length()==0 || contains(tie,c.optString("id"));
+        JSONArray tie=revote().optJSONArray(c.optString("category"));
+        boolean eligible=revote().length()==0 || contains(tie,c.optString("id"));
         ((android.widget.ImageView)item.findViewById(R.id.cand_icon)).setImageResource(Ui.categoryIcon(c.optString("category")));
         ((TextView)item.findViewById(R.id.cand_category)).setText(c.optString("category"));
         ((TextView)item.findViewById(R.id.cand_name)).setText(c.optString("name"));
@@ -425,19 +445,36 @@ public final class SharedRoomActivity extends AppCompatActivity {
         final int type;Rows(int type){this.type=type;}
         JSONArray items(){
             JSONArray a=array(type==3?"messages":type==2?"course":"candidates");
-            if(type!=0 || room==null || room.optJSONObject("revote").length()==0)return a;
+            if(type!=0 || room==null || revote().length()==0)return a;
             JSONArray tied=new JSONArray();for(int i=0;i<a.length();i++)if(eligible(a.optJSONObject(i)))tied.put(a.optJSONObject(i));
             return tied;
         }
         public int getItemCount(){return items().length();}
-        public int getItemViewType(int pos){return type==3 && api.userId().equals(items().optJSONObject(pos).optString("authorId"))?1:0;}
+        public int getItemViewType(int pos){
+            if (type != 3) return 0;
+            JSONObject message = items().optJSONObject(pos);
+            if ("system".equals(message.optString("type"))) return 2;
+            return api.userId().equals(message.optString("authorId")) ? 1 : 0;
+        }
         @NonNull public Holder onCreateViewHolder(@NonNull ViewGroup group,int mine){
+            if (type == 3 && mine == 2)
+                return new Holder(LayoutInflater.from(group.getContext()).inflate(R.layout.item_room_notice,group,false));
             int layout=type==3?(mine==1?R.layout.item_bubble_mine:R.layout.item_bubble_other):type==0?R.layout.item_candidate:R.layout.item_shared_place;
             return new Holder(LayoutInflater.from(SharedRoomActivity.this).inflate(layout,group,false));
         }
+        /** 서버 의견 → 말풍선용 */
+        private RoomStore.Comment comment(JSONObject o,int pos){
+            return new RoomStore.Comment(o.optString("author"),o.optString("text"),time.format(new Date(o.optLong("createdAt"))),getItemViewType(pos)==1);
+        }
         public void onBindViewHolder(@NonNull Holder h,int pos){
             JSONObject obj=items().optJSONObject(pos);
-            if(type==3){CommentViews.bind(h.itemView,new RoomStore.Comment(obj.optString("author"),obj.optString("text"),time.format(new Date(obj.optLong("createdAt"))),getItemViewType(pos)==1));return;}
+            if(type==3){
+                if (h.getItemViewType() == 2) {
+                    ((TextView) h.itemView).setText(obj.optString("text"));
+                    return;
+                }
+                JSONObject before=pos>0 && getItemViewType(pos-1)!=2 ? items().optJSONObject(pos-1) : null;
+                CommentViews.bind(h.itemView,comment(obj,pos),before==null?null:comment(before,pos-1));return;}
             JSONObject c=type==2?findCandidate(obj.optString("candidateId")):obj;if(c==null)return;
             if(type==0){bindCandidate(h.itemView,c);return;}
             ((TextView)h.itemView.findViewById(R.id.shared_place_badge)).setText(type==2?String.format(Locale.KOREA,"%02d",pos+1):votes(c).length()+"표");
