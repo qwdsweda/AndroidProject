@@ -263,18 +263,15 @@ public class SavedPlacesMapTest {
         instrumentation.runOnMainSync(()->archive.findViewById(R.id.filter_want).performClick());
         RecyclerView list=archive.findViewById(R.id.archive_list);
         await("The wanted place must be visible",()->list.findViewHolderForAdapterPosition(0)!=null);
-        Instrumentation.ActivityMonitor monitor=instrumentation.addMonitor(PlaceDetailActivity.class.getName(),null,false);
-        try{
-            instrumentation.runOnMainSync(()->list.findViewHolderForAdapterPosition(0).itemView.performClick());
-            PlaceDetailActivity detail=(PlaceDetailActivity)monitor.waitForActivityWithTimeout(5000);
-            assertNotNull(detail);activities.add(detail);
-            instrumentation.runOnMainSync(()->detail.findViewById(R.id.detail_want).performClick());
-            assertFalse(repo.find(place.id).wantToGo);
-            instrumentation.runOnMainSync(detail::finish);
-            await("The archive filter must reflect the changed status",()->
-                    archive.findViewById(R.id.archive_list).getVisibility()==View.GONE
-                    && ((TextView)archive.findViewById(R.id.archive_empty)).getText().toString()
-                        .equals(context.getString(R.string.archive_empty_want)));
-        }finally{instrumentation.removeMonitor(monitor);}
+        // 상세는 따로 화면이 아니라 보관함 시트 안에서 열린다 (ArchiveDetail)
+        instrumentation.runOnMainSync(()->list.findViewHolderForAdapterPosition(0).itemView.performClick());
+        await("The detail must open in the sheet",()->archive.findViewById(R.id.archive_detail_scroll).getVisibility()==View.VISIBLE);
+        instrumentation.runOnMainSync(()->archive.findViewById(R.id.detail_want).performClick());
+        assertFalse(repo.find(place.id).wantToGo);
+        instrumentation.runOnMainSync(()->archive.findViewById(R.id.detail_back).performClick());
+        await("The archive filter must reflect the changed status",()->
+                archive.findViewById(R.id.archive_list).getVisibility()==View.GONE
+                && ((TextView)archive.findViewById(R.id.archive_empty)).getText().toString()
+                    .equals(context.getString(R.string.archive_empty_want)));
     }
 }

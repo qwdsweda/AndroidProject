@@ -22,20 +22,20 @@ import java.util.List;
  * 장소 상세의 '약속방 후보로 넣기': 확정되지 않은 약속방을 고르면 그 방의 후보로 추가한다.
  * 서버 모드(TEAM_MODE)면 서버 방 목록, 아니면 기기 안의 방(RoomStore)을 쓴다.
  */
-final class AddToRoomDialog {
+public final class AddToRoomDialog {
     private final AppCompatActivity activity;
     private final View anchor;
     private final TeamCalls edits = new TeamCalls();
     private RoomApi api;
     private boolean loading;
 
-    AddToRoomDialog(AppCompatActivity activity, View anchor) { this.activity = activity; this.anchor = anchor; }
+    public AddToRoomDialog(AppCompatActivity activity, View anchor) { this.activity = activity; this.anchor = anchor; }
 
-    void show(Place place) {
+    public void show(Place place) {
         if (BuildConfig.TEAM_MODE) showTeam(place); else showLocal(place);
     }
 
-    void close() { if (api != null) api.close(); }
+    public void close() { if (api != null) api.close(); }
 
     // ---------- 기기 안의 방 ----------
     private void showLocal(Place place) {

@@ -10,7 +10,6 @@ import android.widget.ArrayAdapter;
 import android.widget.AdapterView;
 import android.content.Intent;
 import com.example.androidproject.common.SimpleTextWatcher;
-import com.example.androidproject.ui.place.PlaceDetailActivity;
 import com.example.androidproject.ui.share.ShareReceiveActivity;
 import com.example.androidproject.ui.share.PendingSourcesActivity;
 import com.example.androidproject.ui.map.SavedPlacesMap;
@@ -39,6 +38,16 @@ import java.util.List;
 public class ArchiveActivity extends AppCompatActivity {
     /** 홈 하단 탭에서 열었을 때: 뒤로가기 화살표 없이 탭처럼 보인다 */
     public static final String EXTRA_FROM_TAB = "from_tab";
+    /** 다른 화면에서 저장한 장소를 열 때: 보관함을 열고 시트를 그 장소 상세로 */
+    public static final String EXTRA_OPEN_PLACE = "open_place";
+
+    /** 저장한 장소 상세 열기 (예전 PlaceDetailActivity 자리) */
+    public static Intent openPlace(android.content.Context context, String placeId) {
+        return new Intent(context, ArchiveActivity.class).putExtra(EXTRA_OPEN_PLACE, placeId);
+    }
+
+    private ArchiveDetail detail;
+    private String detailPlace;
     private PlaceRepository repository;
     private EditText query;
     private Spinner category, region;
@@ -62,7 +71,10 @@ public class ArchiveActivity extends AppCompatActivity {
     private LinearLayout sheet;
     private BottomSheetBehavior<LinearLayout> sheetBehavior;
     private final androidx.activity.OnBackPressedCallback collapseSheet = new androidx.activity.OnBackPressedCallback(false) {
-        @Override public void handleOnBackPressed() { sheetBehavior.setState(BottomSheetBehavior.STATE_COLLAPSED); }
+        @Override public void handleOnBackPressed() {
+            if (detailPlace != null) { closeDetail(); return; }
+            sheetBehavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
+        }
     };
 
     @Override
@@ -75,6 +87,7 @@ public class ArchiveActivity extends AppCompatActivity {
             restoredQuery = savedInstanceState.getString("query", "");
             filter = ArchiveFilter.valueOf(savedInstanceState.getString("filter", "ALL"));
             selectedPlace = savedInstanceState.getString("selected_place");
+            detailPlace = savedInstanceState.getString("detail_place");
         }
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_archive);
@@ -85,7 +98,7 @@ public class ArchiveActivity extends AppCompatActivity {
         sheetBehavior.addBottomSheetCallback(new BottomSheetBehavior.BottomSheetCallback() {
             @Override public void onStateChanged(View view,int state) {
                 boolean collapsed=state==BottomSheetBehavior.STATE_COLLAPSED;
-                collapseSheet.setEnabled(!collapsed);
+                collapseSheet.setEnabled(!collapsed || detailPlace != null);
                 ((TextView)findViewById(R.id.archive_sheet_toggle)).setText(
                         state==BottomSheetBehavior.STATE_EXPANDED?"접기":"펼치기");
                 updateMapViewport();
@@ -133,11 +146,7 @@ public class ArchiveActivity extends AppCompatActivity {
         mapName = findViewById(R.id.archive_map_name);
         mapMeta = findViewById(R.id.archive_map_meta);
         map = new SavedPlacesMap(this, R.id.archive_map, findViewById(R.id.archive_map_legend),
-                savedInstanceState != null, place -> {
-                    selectedPlace = place.id;
-                    renderMapCard();
-                    sheetBehavior.setState(BottomSheetBehavior.STATE_COLLAPSED);
-                });
+                savedInstanceState != null, place -> showDetail(place));
         mapControls = new com.example.androidproject.ui.map.MapControls(this, findViewById(R.id.archive_header));
         map.useControls(mapControls);
         findViewById(R.id.archive_header).addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->updateMapViewport());
@@ -297,6 +306,7 @@ public class ArchiveActivity extends AppCompatActivity {
     }
 
     private void renderMapCard() {
+        if (detailPlace != null) { findViewById(R.id.archive_map_info).setVisibility(View.GONE); return; }
         Place p = find(selectedPlace);
         findViewById(R.id.archive_map_info).setVisibility(p==null?View.GONE:View.VISIBLE);
         sheetBehavior.setPeekHeight(Ui.dp(this,p==null?112:248));
@@ -319,20 +329,76 @@ public class ArchiveActivity extends AppCompatActivity {
 
     /** Open the saved place and its map in the detail screen. */
     private void showDetail(Place place) {
-        startActivity(new Intent(this, PlaceDetailActivity.class).putExtra("place_id", place.id));
+        if (detail == null) detail = new ArchiveDetail(this, findViewById(R.id.archive_detail), new ArchiveDetail.Host() {
+            @Override public void closeDetail() { ArchiveActivity.this.closeDetail(); }
+            @Override public void placeChanged() { render(); }
+        });
+        boolean opening = detailPlace == null;
+        detailPlace = place.id;
+        selectedPlace = place.id;
+        detail.show(place);
+        setDetailMode(true);
+        ((androidx.core.widget.NestedScrollView) findViewById(R.id.archive_detail_scroll)).scrollTo(0, 0);
+        map.showPlaces(mapPlaces, selectedPlace, "");
+        if (opening || sheetBehavior.getState() == BottomSheetBehavior.STATE_COLLAPSED)
+            sheetBehavior.setState(BottomSheetBehavior.STATE_HALF_EXPANDED);
+        collapseSheet.setEnabled(true);
+    }
+
+    private void closeDetail() {
+        detailPlace = null;
+        selectedPlace = null;
+        setDetailMode(false);
+        render();
+        collapseSheet.setEnabled(sheetBehavior.getState() != BottomSheetBehavior.STATE_COLLAPSED);
+    }
+
+    /** 목록 ↔ 상세: 시트 머리·거르기·목록을 숨기고 상세를 보인다 */
+    private void setDetailMode(boolean on) {
+        int list = on ? View.GONE : View.VISIBLE;
+        findViewById(R.id.archive_sheet_head).setVisibility(list);
+        findViewById(R.id.archive_filter_block).setVisibility(list);
+        findViewById(R.id.archive_list_content).setVisibility(list);
+        findViewById(R.id.archive_detail_scroll).setVisibility(on ? View.VISIBLE : View.GONE);
+        if (on) findViewById(R.id.archive_map_info).setVisibility(View.GONE);
+        sheetBehavior.setPeekHeight(Ui.dp(this, on ? 300 : 112));
+        sheet.post(this::updateMapViewport);
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (map != null) map.onResume();
-        if (adapter != null) { updateSpinners(); render(); }
+        if (adapter != null) { updateSpinners(); render(); reopenDetail(); }
     }
     @Override protected void onPause() { if (map != null) map.onPause(); super.onPause(); }
-    @Override protected void onDestroy() { if (map != null) map.close(); super.onDestroy(); }
+    @Override protected void onDestroy() { if (map != null) map.close(); if (detail != null) detail.close(); super.onDestroy(); }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        reopenDetail();
+    }
+
+    /** 다시 돌아왔을 때 (정보 고치기 뒤 등) 상세를 최신 내용으로. 지워졌으면 목록으로 */
+    private void reopenDetail() {
+        String open = getIntent().getStringExtra(EXTRA_OPEN_PLACE);
+        if (open != null) { getIntent().removeExtra(EXTRA_OPEN_PLACE); detailPlace = open; }
+        if (detailPlace == null) return;
+        Place p = repository.find(detailPlace);
+        if (p == null) { closeDetail(); return; }
+        if (find(p.id) == null) {
+            // 지금 거르기에 안 걸리는 장소면 거르기를 풀고 연다
+            filter = ArchiveFilter.ALL; query.setText(""); selectedCategory = "전체 업종"; selectedRegion = "전체 지역";
+            filterGroup.check(R.id.filter_all);
+            render();
+        }
+        showDetail(p);
+    }
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putString("category", selectedCategory); state.putString("region", selectedRegion);
         state.putString("query", query.getText().toString()); state.putString("filter", filter.name());
         state.putString("selected_place", selectedPlace);
+        state.putString("detail_place", detailPlace);
         state.putBoolean("filters_expanded", findViewById(R.id.archive_advanced_filters).getVisibility() == View.VISIBLE);
         int sheetState=sheetBehavior.getState();
         state.putInt("sheet_state",sheetState==BottomSheetBehavior.STATE_EXPANDED || sheetState==BottomSheetBehavior.STATE_HALF_EXPANDED

@@ -359,7 +359,7 @@ public class ShareReceiveActivity extends FormActivity {
             places.updateStatuses(p.id,!visitedChoice,visitedChoice);
             link(s,p);
             toast("보관함에 쏙!");
-            startActivity(new Intent(this,com.example.androidproject.ui.place.PlaceDetailActivity.class).putExtra("place_id",p.id));
+            startActivity(com.example.androidproject.ui.archive.ArchiveActivity.openPlace(this, p.id));
             finish();
         }catch(Exception e){error(e);}
     }
@@ -448,7 +448,7 @@ public class ShareReceiveActivity extends FormActivity {
             add(box,22);
             final String id=p.id;
             MaterialButton open=bigButton("장소 보기",android.view.View.generateViewId(),true,
-                    v->startActivity(new Intent(this,com.example.androidproject.ui.place.PlaceDetailActivity.class).putExtra("place_id",id)));
+                    v->startActivity(com.example.androidproject.ui.archive.ArchiveActivity.openPlace(this, id)));
             ((LinearLayout.LayoutParams)open.getLayoutParams()).topMargin=dp(24);
         }
         bigButton("다른 장소로 바꾸기",R.id.source_confirm,false,

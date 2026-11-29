@@ -41,7 +41,7 @@
         <activity android:name=".ui.room.CandidateActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
 
         <!-- 개인 보관함 (이송은) -->
-        <activity android:name=".ui.archive.ArchiveActivity" android:exported="false" />
+        <activity android:name=".ui.archive.ArchiveActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".ui.place.PlaceDetailActivity" android:exported="false" />
         <activity android:name=".ui.place.PlaceEditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".ui.settings.VisitHistoryActivity" android:exported="false" />

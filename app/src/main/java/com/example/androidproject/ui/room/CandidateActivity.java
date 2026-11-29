@@ -132,8 +132,8 @@ public class CandidateActivity extends AppCompatActivity {
 
     private void openPlace(String placeId, String message) {
         Snackbar.make(findViewById(R.id.cand_root), message, Snackbar.LENGTH_LONG)
-                .setAction("보기", v -> startActivity(new android.content.Intent(this,
-                        com.example.androidproject.ui.place.PlaceDetailActivity.class).putExtra("place_id", placeId)))
+                .setAction("보기", v -> startActivity(
+                        com.example.androidproject.ui.archive.ArchiveActivity.openPlace(this, placeId)))
                 .show();
     }
 
