@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 안드로이드 11 이하 시작 화면: 흰 바탕 가운데 핀 + 모아밥 (시안 V6Splash B안) -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/white" />
+    <item android:width="240dp" android:height="240dp" android:gravity="center" android:drawable="@drawable/splash_icon" />
+</layer-list>
