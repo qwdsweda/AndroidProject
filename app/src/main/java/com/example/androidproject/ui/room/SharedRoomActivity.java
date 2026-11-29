@@ -39,6 +39,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
             new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),result->{if(result.getResultCode()==RESULT_OK)finish();});
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final TeamCalls edits=new TeamCalls();
+    /** 방을 처음 열 때만 모아밥 로딩 (다시 불러올 때는 조용히) */
+    private final com.example.androidproject.common.MoaLoading loader=new com.example.androidproject.common.MoaLoading();
     private final int[] tabs={R.id.tab_candidates,R.id.tab_map,R.id.tab_course,R.id.tab_messages};
     private int tab=0;
     private boolean candidateMap;
@@ -107,16 +109,17 @@ public final class SharedRoomActivity extends AppCompatActivity {
         state.putBoolean("candidate_map",candidateMap);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
     @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null)fetch();}
     @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);if(map!=null)map.onPause();if(courseMap!=null)courseMap.onPause();super.onPause();}
-    @Override protected void onDestroy(){if(api!=null)api.close();if(map!=null)map.close();if(courseMap!=null)courseMap.close();super.onDestroy();}
+    @Override protected void onDestroy(){loader.hide();if(api!=null)api.close();if(map!=null)map.close();if(courseMap!=null)courseMap.close();super.onDestroy();}
     private void schedule(){clock.removeCallbacksAndMessages(null);if(active)clock.postDelayed(this::fetch,offline?8000:3500);}
     private void fetch(){
         if(!active || reading)return;
         if(edits.writing()){schedule();return;}
         reading=true;
+        if(room==null)loader.show(this,"약속방을 여는 중이에요");
         api.request("GET",path,null,null,TeamCalls.callback(data->{
-            reading=false;boolean changed=offline || room==null || data.optInt("version")>room.optInt("version");
+            reading=false;loader.hide();boolean changed=offline || room==null || data.optInt("version")>room.optInt("version");
             offline=false;if(changed)apply(data);schedule();
-        },e->{reading=false;offline=true;render();schedule();}));
+        },e->{reading=false;loader.hide();offline=true;render();schedule();}));
     }
     private void apply(JSONObject data){
         if(room!=null && data.optInt("version")<room.optInt("version"))return;

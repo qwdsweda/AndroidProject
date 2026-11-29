@@ -28,6 +28,7 @@ public final class AddToRoomDialog {
     private final TeamCalls edits = new TeamCalls();
     private RoomApi api;
     private boolean loading;
+    private final com.example.androidproject.common.MoaLoading loader = new com.example.androidproject.common.MoaLoading();
 
     public AddToRoomDialog(AppCompatActivity activity, View anchor) { this.activity = activity; this.anchor = anchor; }
 
@@ -64,10 +65,11 @@ public final class AddToRoomDialog {
         if (loading) return;
         loading = true;
         if (api == null) api = new RoomApi(activity);
-        Snackbar.make(anchor, "약속방을 불러오는 중…", Snackbar.LENGTH_SHORT).show();
+        loader.show(activity, "약속방을 불러오는 중이에요");
         api.connect(new UserPrefs(activity).getNickname(), TeamCalls.callback(me ->
                 api.request("GET", "/v1/rooms", null, null, TeamCalls.callback(result -> {
                     loading = false;
+                    loader.hide();
                     JSONArray items = result.optJSONArray("items");
                     List<JSONObject> rooms = new ArrayList<>();
                     if (items != null) for (int i = 0; i < items.length(); i++) {
@@ -105,6 +107,7 @@ public final class AddToRoomDialog {
 
     private void failed(Exception e) {
         loading = false;
+        loader.hide();
         Snackbar.make(anchor, TeamCalls.message(e), Snackbar.LENGTH_LONG).show();
     }
 

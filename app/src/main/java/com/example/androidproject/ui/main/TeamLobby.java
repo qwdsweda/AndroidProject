@@ -19,6 +19,7 @@ import org.json.JSONObject;
 
 final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private final MainActivity home;
+    private final com.example.androidproject.common.MoaLoading loader = new com.example.androidproject.common.MoaLoading();
     private final RecyclerView list;
     private final TextView status;
     private final RoomApi api;
@@ -142,15 +143,16 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private void submit(String path,JSONObject body){
         if(!ready || edits.writing())return;
         controls(false);
-        edits.write(api,"POST",path,body,r->{controls(true);loadedAt=0;open(r);},e->{
-            controls(true); Snackbar.make(list.getRootView(),TeamCalls.message(e),Snackbar.LENGTH_INDEFINITE)
+        loader.show(home, path.endsWith("join") ? "약속방에 들어가는 중이에요" : "약속방을 만드는 중이에요");
+        edits.write(api,"POST",path,body,r->{loader.hide();controls(true);loadedAt=0;open(r);},e->{
+            loader.hide(); controls(true); Snackbar.make(list.getRootView(),TeamCalls.message(e),Snackbar.LENGTH_INDEFINITE)
                     .setAction("다시 시도", v->submit(path,body)).show();
         });
     }
     private void open(JSONObject room){
         home.startActivity(new Intent(home,SharedRoomActivity.class).putExtra("room_id",room.optString("id")));
     }
-    void close(){api.close();}
+    void close(){loader.hide();api.close();}
     static final class Card extends RecyclerView.ViewHolder {
         Card(View view){super(view);}
     }
