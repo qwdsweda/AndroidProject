@@ -36,9 +36,17 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         home.findViewById(R.id.main_rooms_retry).setOnClickListener(v->refresh());
         list.setAdapter(this);
     }
+    /** 서버 응답 전엔 타일을 흐리게만 하고 눌리게 둔다 → 누르면 blockedReason() 안내 (막힌 이유를 모른 채 안 눌리는 것 방지) */
     private void controls(boolean on){
-        home.findViewById(R.id.main_create).setEnabled(on);
-        home.findViewById(R.id.main_join).setEnabled(on);
+        home.findViewById(R.id.main_create).setAlpha(on?1f:0.45f);
+        home.findViewById(R.id.main_join).setAlpha(on?1f:0.45f);
+    }
+    /** 약속 만들기·참여를 지금 못 하는 이유. 할 수 있으면 null */
+    String blockedReason(){
+        if(edits.writing())return "처리 중이에요. 잠시만 기다려 주세요.";
+        if(refreshing)return "약속 목록을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.";
+        if(!ready)return "서버에 연결되지 않았어요. 아래 ‘다시 시도’를 눌러 주세요.";
+        return null;
     }
     private void status(String title,String message,boolean loading,boolean retry) {
         ((TextView)home.findViewById(R.id.main_rooms_state_title)).setText(title);
@@ -53,6 +61,9 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         refreshing=true;
         final int attempt=++generation;
         ready=false;controls(false);status("참여한 약속을 불러오는 중…","잠시만 기다려 주세요.",true,false);
+        // 서버가 잠들어 있으면 첫 연결이 오래 걸린다 → 8초 넘으면 왜 기다리는지 알려 준다
+        list.postDelayed(()->{if(attempt==generation && refreshing)
+            status("서버를 깨우는 중이에요","처음 연결은 1분 정도 걸릴 수 있어요.",true,false);},8000);
         String name=new UserPrefs(home).getNickname();
         api.connect(name,TeamCalls.callback(me -> {
             if(attempt!=generation)return;
