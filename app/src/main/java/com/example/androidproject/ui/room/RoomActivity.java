@@ -261,7 +261,8 @@ public class RoomActivity extends AppCompatActivity {
             primaryBtn.setOnClickListener(v -> {if(hasCourse)selectTab(2);else finishVote();});
             if (t == 0) renderCandidates(); else renderMap();
         }
-        sub.setText(room.date + " · " + room.members.size() + "명");
+        // 인원 수 대신 이름으로 (네 명까지, 넘으면 '외 N명')
+        sub.setText(room.date + " · " + Ui.people(room.members, new UserPrefs(this).getNickname(), 4));
         sub.setContentDescription(room.date + ", 참여자 " + room.members.size() + "명, 눌러서 보기");
         RoomSections.messageDot(this, "local:" + room.code, room.messages.size(), t == 3);
         // 후보 보기일 때 위쪽 고정 지도에는 후보 핀 (코스 보기는 renderCourse 가 번호 핀으로 바꾼다)
