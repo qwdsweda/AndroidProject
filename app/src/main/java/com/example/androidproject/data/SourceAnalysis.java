@@ -46,6 +46,13 @@ public final class SourceAnalysis {
                     } finally { if(preview)file.delete(); }
                     if(preview && ocr.trim().isEmpty())throw new IllegalArgumentException("사진에서 글자를 찾지 못했어요. 상호를 입력해 주세요.");
                 }
+                // 캡처·카드뉴스에서 상호와 주소를 둘 다 또렷하게 읽었으면 그걸로 콕 집어 검색한다
+                // (OCR 전체를 넘기면 서버가 엉뚱한 글자로 검색해 다른 가게가 나오는 경우가 있었음: 동명 양과자점 → 샤통에플레르)
+                String sendQuery = query, sendAddress = address;
+                if (query.isEmpty() && !ocr.trim().isEmpty()) {
+                    ShareTextParser.Guess read = ShareTextParser.parseOcr(ocr);
+                    if (!read.name.isEmpty() && !read.address.isEmpty()) { sendQuery = read.name; sendAddress = read.address; }
+                }
                 JSONObject result;
                 String offline = "";
                 try {
@@ -53,7 +60,7 @@ public final class SourceAnalysis {
                     api.connectBlocking(name.isEmpty() ? "사용자" : name);
                     result = api.requestBlocking("POST", "/v1/places/identify",
                             TeamCalls.body("text", limit(source.text,6000), "url", limit(instagramPost(source.url),2000),
-                                    "ocr", limit(ocr,6000), "query", query, "hintAddress", address,
+                                    "ocr", limit(ocr,6000), "query", sendQuery, "hintAddress", sendAddress,
                                     "hintRegion", region), null);
                 } catch (Exception serverDown) {
                     // 서버가 꺼져 있어도 폰에서 읽은 캡처 글자는 버리지 않는다 → 화면에서 상호·주소를 추정해 채운다
