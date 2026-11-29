@@ -18,6 +18,8 @@ import com.google.android.material.textfield.TextInputLayout;
 
 /** 초기 화면 (이송은): 닉네임 입력·검사·로컬 저장, 최초 실행 구분. */
 public class StartActivity extends AppCompatActivity {
+    /** 메뉴의 '모아밥 사용법 보기': 안내만 보여 주고 닫는다 */
+    public static final String EXTRA_INTRO_ONLY = "intro_only";
     private UserPrefs prefs;
     private TextInputLayout nicknameLayout;
     private TextInputEditText nicknameInput;
@@ -27,6 +29,14 @@ public class StartActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         prefs = new UserPrefs(this);
 
+        if (getIntent().getBooleanExtra(EXTRA_INTRO_ONLY, false)) {
+            EdgeToEdge.enable(this);
+            showIntro();
+            findViewById(R.id.intro_next).setOnClickListener(v -> finish());
+            findViewById(R.id.intro_skip).setOnClickListener(v -> finish());
+            ((android.widget.TextView) findViewById(R.id.intro_next)).setText("확인");
+            return;
+        }
         // 닉네임이 이미 있으면 초기 화면을 보여주지 않고 바로 메인으로
         if (prefs.hasNickname()) {
             goMain();

@@ -73,6 +73,12 @@ public class MenuDrawerController {
                     refreshNickname();
                     listener.onNicknameChanged(nickname);
                 }));
+        // 첫 실행 안내를 다시 본다 (닉네임은 그대로, 다음·건너뛰기를 누르면 닫힘)
+        panel.findViewById(R.id.menu_intro).setOnClickListener(v -> {
+            close();
+            activity.startActivity(new Intent(activity, com.example.androidproject.ui.start.StartActivity.class)
+                    .putExtra(com.example.androidproject.ui.start.StartActivity.EXTRA_INTRO_ONLY, true));
+        });
         panel.findViewById(R.id.menu_visit_setting).setOnClickListener(v -> {
             close();
             activity.startActivity(new Intent(activity, com.example.androidproject.ui.settings.VisitSettingsActivity.class));
