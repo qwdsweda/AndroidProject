@@ -52,6 +52,9 @@ public class PlaceEditActivity extends FormActivity {
             find.setOnClickListener(v->searchAddress());
             LinearLayout.LayoutParams fl=new LinearLayout.LayoutParams(-2,dp(52));fl.leftMargin=dp(8);row.addView(find,fl);
             add(row,8);
+            // 주소 찾기 결과: 팝업 대신 바로 아래에 (찾는 동안은 스켈레톤)
+            results=new LinearLayout(this);results.setOrientation(LinearLayout.VERTICAL);
+            add(results,0);
 
             // 지점명·지역은 거의 안 쓰므로 접어 둔다 (값이 있으면 펼친 채로)
             LinearLayout more=new LinearLayout(this);more.setOrientation(LinearLayout.VERTICAL);
@@ -144,24 +147,50 @@ public class PlaceEditActivity extends FormActivity {
     private void searchAddress(){
         String q=(value(name)+" "+(region==null?"":value(region))).trim();
         if(q.isEmpty()){name.setError("장소 이름을 먼저 적어 주세요.");name.requestFocus();return;}
-        Toast.makeText(this,"찾는 중이에요…",Toast.LENGTH_SHORT).show();
+        android.view.inputmethod.InputMethodManager im=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
+        if(im!=null)im.hideSoftInputFromWindow(name.getWindowToken(),0);
+        int generation=++searchGeneration;
+        com.example.androidproject.common.Skeleton.show(results,3);
         new Thread(()->{
-            try{
-                java.util.List<PlaceSearchResult> found=new PlaceSearchClient().search(q);
-                runOnUiThread(()->{
-                    if(isFinishing())return;
-                    if(found.isEmpty()){error(new Exception("‘"+q+"’로 찾은 장소가 없어요. 주소를 직접 적어 주세요."));return;}
-                    String[] labels=new String[Math.min(found.size(),10)];
-                    for(int i=0;i<labels.length;i++)labels[i]=found.get(i).name+"\n"+found.get(i).address;
-                    new MaterialAlertDialogBuilder(this).setTitle("어느 곳인가요?").setItems(labels,(d,i)->{
-                        picked=found.get(i).toPlace();
-                        name.setText(picked.name);address.setText(picked.address);
-                        if(region!=null&&value(region).isEmpty())region.setText(picked.region);
-                        if(Arrays.asList(CATEGORIES).contains(picked.category)){categoryValue=picked.category;renderChips();}
-                    }).setNegativeButton("닫기",null).show();
-                });
-            }catch(Exception e){runOnUiThread(()->error(new Exception("지금은 주소를 찾을 수 없어요. 직접 적어 주세요.")));}
+            java.util.List<PlaceSearchResult> found=null;
+            try{found=new PlaceSearchClient().search(q);}catch(Exception ignored){}
+            final java.util.List<PlaceSearchResult> list=found;
+            runOnUiThread(()->{
+                if(isFinishing()||generation!=searchGeneration)return;
+                results.removeAllViews();
+                if(list==null||list.isEmpty()){
+                    TextView none=small(list==null?"지금은 주소를 찾을 수 없어요. 직접 적어 주세요.":"‘"+q+"’로 찾은 장소가 없어요. 주소를 직접 적어 주세요.",R.color.gray_500);
+                    none.setTextSize(13);none.setPadding(dp(4),dp(10),0,dp(4));
+                    results.removeAllViews();results.addView(none);return;
+                }
+                for(int i=0;i<Math.min(list.size(),5);i++)results.addView(resultRow(list.get(i)),resultParams());
+            });
         }).start();
+    }
+    private int searchGeneration;
+    private LinearLayout results;
+    private LinearLayout.LayoutParams resultParams(){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);return lp;}
+    /** 결과 한 줄: 이름(굵게) + 업종 · 주소. 누르면 칸을 채우고 목록을 닫는다 */
+    private View resultRow(PlaceSearchResult r){
+        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);
+        row.setBackgroundResource(R.drawable.bg_card_soft_14);row.setPadding(dp(16),dp(12),dp(16),dp(12));
+        row.setClickable(true);row.setFocusable(true);
+        android.util.TypedValue tv=new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackground,tv,true);row.setForeground(getDrawable(tv.resourceId));
+        TextView n=new TextView(this);n.setText(r.name);n.setTextSize(15);n.setTextColor(getColor(R.color.gray_900));
+        n.setTypeface(n.getTypeface(),android.graphics.Typeface.BOLD);n.setSingleLine(true);n.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        row.addView(n);
+        TextView m=new TextView(this);m.setText((r.category.isEmpty()?"":r.category+" · ")+r.address);m.setTextSize(13);
+        m.setTextColor(getColor(R.color.gray_500));m.setMaxLines(2);m.setPadding(0,dp(2),0,0);row.addView(m);
+        row.setContentDescription(r.name+", "+m.getText());
+        row.setOnClickListener(v->{
+            picked=r.toPlace();
+            name.setText(picked.name);address.setText(picked.address);address.setError(null);
+            if(region!=null&&value(region).isEmpty())region.setText(picked.region);
+            if(Arrays.asList(CATEGORIES).contains(picked.category)){categoryValue=picked.category;renderChips();}
+            results.removeAllViews();
+        });
+        return row;
     }
     private String value(EditText e){return e.getText().toString().trim();}
     private void save(){

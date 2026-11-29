@@ -496,8 +496,7 @@ public class ShareReceiveActivity extends FormActivity {
     private void inlineSearch(SharedSource s,String text,LinearLayout results){
         int generation=++searchGeneration;
         results.removeAllViews();
-        for(int i=0;i<3;i++)results.addView(skeletonRow(i),skeletonParams());
-        results.setContentDescription("장소를 찾는 중이에요");
+        com.example.androidproject.common.Skeleton.show(results,3);
         new Thread(()->{
             java.util.List<com.example.androidproject.data.PlaceSearchResult> found=null;String failure=null;
             try{found=new com.example.androidproject.data.PlaceSearchClient().search(text);}
@@ -522,35 +521,6 @@ public class ShareReceiveActivity extends FormActivity {
             });
         }).start();
     }
-
-    /** 검색 결과 자리 스켈레톤: 결과 줄과 같은 크기의 회색 막대 두 줄, 살짝 깜빡임 */
-    private View skeletonRow(int index){
-        LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.VERTICAL);
-        row.setBackgroundResource(R.drawable.bg_card_soft_14);row.setPadding(dp(16),dp(14),dp(16),dp(14));
-        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        row.addView(bar(index==1?0.42f:0.55f,14),new LinearLayout.LayoutParams(-1,-2));
-        View meta=bar(index==2?0.62f:0.78f,11);LinearLayout.LayoutParams ml=new LinearLayout.LayoutParams(-1,-2);ml.topMargin=dp(8);
-        row.addView(meta,ml);
-        android.animation.ObjectAnimator pulse=android.animation.ObjectAnimator.ofFloat(row,"alpha",1f,0.45f);
-        pulse.setDuration(700);pulse.setStartDelay(index*120L);pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-            @Override public void onViewAttachedToWindow(View v){pulse.start();}
-            @Override public void onViewDetachedFromWindow(View v){pulse.cancel();}
-        });
-        return row;
-    }
-    /** 너비 비율만큼의 둥근 회색 막대 */
-    private View bar(float widthRatio,int heightDp){
-        LinearLayout holder=new LinearLayout(this);
-        View b=new View(this);
-        android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();
-        d.setColor(getColor(R.color.gray_100));d.setCornerRadius(dp(6));b.setBackground(d);
-        holder.addView(b,new LinearLayout.LayoutParams(0,dp(heightDp),widthRatio));
-        holder.addView(new View(this),new LinearLayout.LayoutParams(0,1,1f-widthRatio));
-        return holder;
-    }
-    private LinearLayout.LayoutParams skeletonParams(){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);return lp;}
 
     private void hideKeyboard(View v){
         android.view.inputmethod.InputMethodManager im=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
