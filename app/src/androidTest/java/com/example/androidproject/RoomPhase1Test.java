@@ -259,7 +259,7 @@ public class RoomPhase1Test {
         prefs.setNickname("");
         com.example.androidproject.ui.start.StartActivity start = launch(
                 com.example.androidproject.ui.start.StartActivity.class, new Intent());
-        ui(() -> start.findViewById(R.id.intro_next).performClick()); // 첫 실행 안내 → 닉네임
+        ui(() -> { start.findViewById(R.id.intro_next).performClick(); start.findViewById(R.id.intro_next).performClick(); }); // 안내 1쪽 → 2쪽 → 닉네임
         ui(() -> {
             ((EditText) start.findViewById(R.id.nickname_input)).setText("   ");
             start.findViewById(R.id.start_button).performClick();
