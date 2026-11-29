@@ -352,7 +352,8 @@ public class ShareReceiveActivity extends FormActivity {
         TextView manual=link("직접 입력하기",R.color.blue_600);bold(manual);
         manual.setOnClickListener(v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId)));
         foot.addView(manual);
-        add(hairline(),22);add(foot,0);
+        View line=hairline();line.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(1)));
+        add(line,22);add(foot,0);
         if(count>0&&chosen>=0){
             MaterialButton save=bigButton("이 곳으로 저장",R.id.source_confirm,true,v->{
                 JSONObject item=items.optJSONObject(chosen);if(item==null)return;
