@@ -39,10 +39,17 @@ public final class ShareTextParser {
         }
         // 1) 주소: 처음 나오는 주소 모양의 줄
         int addressLine = -1;
+        String beforeAddress = "";
         for (int i = 0; i < lines.size() && addressLine < 0; i++) {
-            Matcher m = ADDRESS.matcher(lines.get(i).replace("📍", " ").trim());
-            if (m.find()) { g.address = clean(m.group()); addressLine = i; }
+            String line = lines.get(i).replace("📍", " ").trim();
+            Matcher m = ADDRESS.matcher(line);
+            if (m.find()) {
+                g.address = clean(m.group()); addressLine = i;
+                // 구글 지도: '대림창고 · 대한민국 서울특별시 …' 처럼 한 줄에 상호와 주소가 같이 온다
+                beforeAddress = line.substring(0, m.start()).replace("대한민국", "").replaceAll("[\\s·,|\\-]+$", "").trim();
+            }
         }
+        if (beforeAddress.length() > 0 && beforeAddress.length() <= 30 && !isAppName(beforeAddress)) g.name = cut(clean(beforeAddress));
         // 2) 상호: 📍 뒤의 글자 → 없으면 [네이버 지도] 같은 머리표를 뗀 첫 줄 (주소 줄·해시태그·긴 문장 제외)
         for (String line : lines) {
             int pin = line.indexOf("📍");
@@ -53,6 +60,7 @@ public final class ShareTextParser {
         if (g.name.isEmpty()) {
             for (int i = 0; i < lines.size(); i++) {
                 if (i == addressLine) continue;
+                if (lines.get(i).startsWith("대한민국")) continue;
                 String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
                 if (line.isEmpty() || line.startsWith("#") || isAppName(line)) continue;
                 if (line.length() > 30 || line.contains("공유") || ADDRESS.matcher(line).find()) continue;
@@ -128,7 +136,7 @@ public final class ShareTextParser {
 
     private static boolean isAppName(String line) {
         String l = line.replace(" ", "");
-        return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램");
+        return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램") || l.equals("구글지도") || l.equals("Google지도") || l.equals("GoogleMaps");
     }
     private static String clean(String s) {
         return s.replace("📍", "").replaceAll("^[\\s:·|>\\-]+", "").replaceAll("[\\s|]+$", "").trim();
