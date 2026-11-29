@@ -96,7 +96,8 @@ public class ShareReceiveActivity extends FormActivity {
             // 처음 연 자료는 바로 찾아본다 (서버가 꺼져 있으면 공유 글·캡처 글자로 추정)
             if(s.placeId.isEmpty()&&s.analysis==null&&s.status.equals("확인 필요")
                     &&(!s.text.trim().isEmpty()||!s.imageFile.isEmpty())&&AUTO.add(s.id)){
-                SourceAnalysis.start(this,s,"");s=repo.find(sourceId);
+                // 검색 결과 링크면 그 검색어로 바로 장소 검색 (링크 페이지는 서버가 못 읽는 경우가 많아서)
+                SourceAnalysis.start(this,s,ShareTextParser.searchQuery(s.text));s=repo.find(sourceId);
             }
             rendered=stamp(s);
             if(!s.placeId.isEmpty()){renderLinked(s);return;}
