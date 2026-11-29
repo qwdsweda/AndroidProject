@@ -348,9 +348,15 @@ public final class SharedRoomActivity extends AppCompatActivity {
             int layout=type==3?(mine==1?R.layout.item_bubble_mine:R.layout.item_bubble_other):type==0?R.layout.item_candidate:R.layout.item_shared_place;
             return new Holder(LayoutInflater.from(SharedRoomActivity.this).inflate(layout,group,false));
         }
+        /** 서버 의견 → 말풍선용 */
+        private RoomStore.Comment comment(JSONObject o,int pos){
+            return new RoomStore.Comment(o.optString("author"),o.optString("text"),time.format(new Date(o.optLong("createdAt"))),getItemViewType(pos)==1);
+        }
         public void onBindViewHolder(@NonNull Holder h,int pos){
             JSONObject obj=items().optJSONObject(pos);
-            if(type==3){CommentViews.bind(h.itemView,new RoomStore.Comment(obj.optString("author"),obj.optString("text"),time.format(new Date(obj.optLong("createdAt"))),getItemViewType(pos)==1));return;}
+            if(type==3){
+                JSONObject before=pos>0?items().optJSONObject(pos-1):null;
+                CommentViews.bind(h.itemView,comment(obj,pos),before==null?null:comment(before,pos-1));return;}
             JSONObject c=type==2?findCandidate(obj.optString("candidateId")):obj;if(c==null)return;
             if(type==0){bindCandidate(h.itemView,c);return;}
             ((TextView)h.itemView.findViewById(R.id.shared_place_badge)).setText(type==2?String.format(Locale.KOREA,"%02d",pos+1):votes(c).length()+"표");
