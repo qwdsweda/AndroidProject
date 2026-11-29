@@ -32,7 +32,7 @@ public final class SharedRoomUiTest {
                 List<View> all=WindowInspector.getGlobalWindowViews();
                 for(int j=all.size()-1;j>=0;j--){
                     View v=all.get(j).findViewById(id);
-                    if(v!=null && v.isShown() && (!enabled || v.isEnabled()) &&
+                    if(v!=null && v.isShown() && (!enabled || (v.isEnabled() && v.getAlpha() >= 0.99f)) &&
                         (text==null || (v instanceof TextView && ((TextView)v).getText().toString().contains(text)))){found[0]=v;break;}
                 }
             });
@@ -62,12 +62,20 @@ public final class SharedRoomUiTest {
             click(R.id.create_room_date);click(com.google.android.material.R.id.confirm_button);
             click(R.id.create_room_time);click(R.id.time_ok);
             room=enter(()->click(android.R.id.button1));
-            TextView invite=(TextView)awaitView(R.id.room_invite_text,"초대 코드 ",true);
-            final String[] code={""};inst.runOnMainSync(()->code[0]=invite.getText().toString().replace("초대 코드 ",""));
+            awaitView(R.id.room_title,"클라우드 방 생성 검증",true);
+            click(R.id.room_code);
+            final String[] code={""};
+            inst.runOnMainSync(() -> {
+                android.content.ClipboardManager clipboard = ctx.getSystemService(android.content.ClipboardManager.class);
+                android.content.ClipData clip = clipboard.getPrimaryClip();
+                assertNotNull(clip);
+                assertEquals("초대 코드", clip.getDescription().getLabel().toString());
+                code[0] = clip.getItemAt(0).getText().toString();
+            });
             JSONObject joined=peer.requestBlocking("POST","/v1/rooms/join",TeamCalls.body("code",code[0]),RoomApi.newRequestId());
             String root="/v1/rooms/"+joined.getString("id");
             assertEquals(room.getIntent().getStringExtra("room_id"),joined.getString("id"));
-            awaitView(R.id.room_member_count,"2명",true);
+            awaitView(R.id.room_sub,"별도 사용자",true);
             click(R.id.tab_messages);
             type(R.id.room_message_input,"UI에서 보낸 의견");click(R.id.room_message_send);
             boolean received=false;

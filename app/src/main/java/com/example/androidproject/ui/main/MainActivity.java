@@ -342,6 +342,11 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         Snackbar.make(findViewById(R.id.main_content), R.string.nickname_saved, Snackbar.LENGTH_SHORT).show();
     }
 
+    @Override protected void onPause() {
+        if (team != null) team.pause();
+        super.onPause();
+    }
+
     @Override protected void onDestroy() { if (team != null) team.close(); super.onDestroy(); }
 
     private class RoomAdapter extends RecyclerView.Adapter<RoomAdapter.Holder> {

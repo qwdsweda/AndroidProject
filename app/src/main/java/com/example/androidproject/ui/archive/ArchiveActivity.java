@@ -1,6 +1,8 @@
 package com.example.androidproject.ui.archive;
 
 import android.os.Bundle;
+import com.example.androidproject.BuildConfig;
+import com.example.androidproject.data.RoomPolling;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
@@ -46,6 +48,7 @@ public class ArchiveActivity extends AppCompatActivity {
         return new Intent(context, ArchiveActivity.class).putExtra(EXTRA_OPEN_PLACE, placeId);
     }
 
+    private RoomPolling roomPolling;
     private ArchiveDetail detail;
     private String detailPlace;
     private PlaceRepository repository;
@@ -367,10 +370,18 @@ public class ArchiveActivity extends AppCompatActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (BuildConfig.TEAM_MODE) {
+            roomPolling = new RoomPolling(this);
+            roomPolling.start(() -> {}, ignored -> {});
+        }
         if (map != null) map.onResume();
         if (adapter != null) { updateSpinners(); render(); reopenDetail(); }
     }
-    @Override protected void onPause() { if (map != null) map.onPause(); super.onPause(); }
+    @Override protected void onPause() {
+        if (roomPolling != null) { roomPolling.close(); roomPolling = null; }
+        if (map != null) map.onPause();
+        super.onPause();
+    }
     @Override protected void onDestroy() { if (map != null) map.close(); if (detail != null) detail.close(); super.onDestroy(); }
 
     @Override protected void onNewIntent(Intent intent) {
