@@ -243,7 +243,7 @@ public class RoomPhase1Test {
         ui(() -> {
             activity.findViewById(R.id.tab_candidates).performClick();
             assertEquals(View.VISIBLE, activity.findViewById(R.id.pane_candidates).getVisibility());
-            activity.findViewById(R.id.tab_map).performClick();
+            activity.findViewById(R.id.map_expand).performClick();
             assertEquals(View.VISIBLE, activity.findViewById(R.id.pane_map).getVisibility());
             activity.findViewById(R.id.tab_course).performClick();
             assertEquals(View.VISIBLE, activity.findViewById(R.id.pane_course).getVisibility());
