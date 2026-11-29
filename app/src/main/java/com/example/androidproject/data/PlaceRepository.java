@@ -62,9 +62,12 @@ public class PlaceRepository {
         synchronized (LOCK) {
             List<Place> places = readPlaces();
             for (int i = 0; i < places.size(); i++) if (places.get(i).id.equals(id)) {
+                boolean previouslyVisited = places.get(i).visited;
                 Place updated = places.get(i).withStatuses(wantToGo, visited);
                 places.set(i, updated);
-                writePlaces(places);
+                SharedPreferences.Editor editor = prefs.edit();
+                if (visited != previouslyVisited) editor.remove("auto-visited:" + id);
+                writePlaces(places, editor);
                 emptyForTest = false;
                 return updated;
             }
@@ -90,6 +93,84 @@ public class PlaceRepository {
             save(saved);
             return saved;
         }
+    }
+
+    /** Keep personal edits and alternate sources when importing a room candidate. */
+    public Place saveRoomCandidate(JSONObject candidate) {
+        synchronized (LOCK) {
+            List<Place> places = readPlaces();
+            Place place = importCandidate(places, candidate, false);
+            writePlaces(places);
+            return place;
+        }
+    }
+
+    public void applyVisit(JSONObject receipt, String userId) {
+        synchronized (LOCK) {
+            String key = "visit:" + userId + ":" + receipt.optString("roomId");
+            int revision = receipt.optInt("revision", 1);
+            if (prefs.getInt(key, 0) >= revision) return;
+            List<Place> places = readPlaces();
+            SharedPreferences.Editor editor = prefs.edit();
+            // Keep the exact card linked at first import, even if the user later renames it.
+            java.util.Set<String> linked = new java.util.HashSet<>();
+            try {
+                JSONObject previous = new JSONObject(prefs.getString(key + ":cards", "{}"));
+                JSONObject next = new JSONObject();
+                JSONArray selected = receipt.getJSONArray("places");
+                for (int i = 0; i < selected.length(); i++) {
+                    JSONObject item = selected.getJSONObject(i);
+                    String candidate = item.getString("id");
+                    String card = previous.optString(candidate);
+                    if (card.isEmpty()) {
+                        Place place = importCandidate(places, item, true);
+                        card = place.id;
+                        if (!place.visited) {
+                            places.set(places.indexOf(place), place.withStatuses(place.wantToGo, true));
+                            editor.putBoolean("auto-visited:" + card, true);
+                        }
+                    }
+                    next.put(candidate, card);
+                    linked.add(card);
+                    java.util.Set<String> rooms = new java.util.HashSet<>(prefs.getStringSet("visited-in:" + card, Collections.emptySet()));
+                    rooms.add(key); editor.putStringSet("visited-in:" + card, rooms);
+                }
+                for (java.util.Iterator<String> it = previous.keys(); it.hasNext();) {
+                    String card = previous.getString(it.next());
+                    if (linked.contains(card)) continue;
+                    java.util.Set<String> rooms = new java.util.HashSet<>(prefs.getStringSet("visited-in:" + card, Collections.emptySet()));
+                    rooms.remove(key); editor.putStringSet("visited-in:" + card, rooms);
+                    if (rooms.isEmpty() && prefs.getBoolean("auto-visited:" + card, false)) {
+                        for (int i=0; i<places.size(); i++) if (places.get(i).id.equals(card))
+                            places.set(i, places.get(i).withStatuses(places.get(i).wantToGo, false));
+                        editor.remove("auto-visited:" + card);
+                    }
+                }
+                editor.putString(key + ":cards", next.toString());
+            } catch (JSONException e) { throw new IllegalStateException("방문 기록을 읽지 못했어요.", e); }
+            writePlaces(places, editor.putInt(key, revision));
+        }
+    }
+
+    private Place importCandidate(List<Place> places, JSONObject c, boolean visit) {
+        String name = c.optString("name"), address = c.optString("address");
+        for (int i = 0; i < places.size(); i++) {
+            Place existing = places.get(i);
+            if (existing.displayName().equals(name) && existing.address.equals(address)) {
+                return existing;
+            }
+        }
+        String category = c.optString("category");
+        String provider = c.optString("providerCategory");
+        if (category.equals("식당")) category = "음식점";
+        if (category.equals("전시")) category = "문화·전시";
+        if (category.equals("야외")) category = "야외·관광";
+        Place place = new Place(java.util.UUID.randomUUID().toString(), name, "", c.optString("region"), address,
+                category, !visit, false, "공유 약속방", "", System.currentTimeMillis(), "",
+                c.isNull("latitude") ? null : Double.valueOf(c.optDouble("latitude")),
+                c.isNull("longitude") ? null : Double.valueOf(c.optDouble("longitude")), provider);
+        places.add(place);
+        return place;
     }
 
     public void delete(String id) {
@@ -124,7 +205,9 @@ public class PlaceRepository {
         return null;
     }
 
-    private void writePlaces(List<Place> places) {
+    private void writePlaces(List<Place> places) { writePlaces(places, prefs.edit()); }
+
+    private void writePlaces(List<Place> places, SharedPreferences.Editor editor) {
         JSONArray array = new JSONArray();
         try {
             for (Place p : places) array.put(new JSONObject().put("id", p.id).put("name", p.name)
@@ -133,7 +216,7 @@ public class PlaceRepository {
                     .put("source", p.source).put("note", p.sourceNote).put("savedAt", p.savedAt).put("sourceId", p.sourceId).put("latitude", p.latitude).put("longitude", p.longitude)
                     .put("providerCategory", p.providerCategory));
         } catch (JSONException e) { throw new IllegalStateException("장소 정보를 저장하지 못했어요.", e); }
-        if (!prefs.edit().putString("places", array.toString()).commit())
+        if (!editor.putString("places", array.toString()).commit())
             throw new IllegalStateException("저장 공간을 확인한 뒤 다시 시도해 주세요.");
     }
 

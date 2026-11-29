@@ -7,6 +7,8 @@ services:
       POSTGRES_PASSWORD: disposable-test-only
     volumes:
       - ./postgres/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./postgres/002_worker_grants.sql:/docker-entrypoint-initdb.d/002_worker_grants.sql:ro
+      - ./postgres/003_visits.sql:/docker-entrypoint-initdb.d/003_visits.sql:ro
     healthcheck:
       test: ["CMD-SHELL","pg_isready -U moa -d moa_test"]
       interval: 2s

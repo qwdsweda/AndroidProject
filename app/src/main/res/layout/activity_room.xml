@@ -8,6 +8,9 @@
         <TextView android:id="@+id/room_compact_title" style="@style/Text.App.H3" android:layout_width="0dp" android:layout_weight="1"
             android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end" android:visibility="gone" />
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="0.001" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/room_manage" style="@style/Widget.App.Button.Text"
+            android:layout_width="wrap_content" android:layout_height="48dp" android:minWidth="0dp" android:paddingHorizontal="10dp"
+            android:text="약속 관리" android:visibility="gone" />
         <ImageButton android:id="@+id/room_code" android:layout_width="48dp" android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="초대 코드 복사" android:src="@drawable/ic_link" app:tint="@color/gray_900" />
     </LinearLayout>

@@ -8,7 +8,7 @@ export function makeGateway({endpoint, providerKey, originKey, teamKey}, send = 
     const input = new URL(req.url);
     // Hosted functions expose /moa-api/...; the local router can retain /functions/v1.
     const path = input.pathname.replace(/^(?:\/functions\/v1)?\/moa-api(?=\/)/,"");
-    if (!(path === "/health" || /^\/v1\/(?:places\/search|me|sessions?|rooms(?:\/[a-zA-Z0-9-]+)*)$/.test(path)))
+    if (!(path === "/health" || /^\/v1\/(?:places\/(?:search|identify)|visits(?:\/[a-f0-9-]{36})?|me|sessions?|rooms(?:\/[a-zA-Z0-9-]+)*)$/.test(path)))
       return fail(404,"NOT_FOUND");
     if (!["GET","POST","PATCH","PUT","DELETE"].includes(req.method)) return fail(405,"METHOD_NOT_ALLOWED");
     const headers = new Headers({"Authorization":"Bearer "+providerKey,"X-Moa-Origin":originKey,"Accept":"application/json"});

@@ -38,6 +38,12 @@ public final class TeamCalls {
     public static String message(Exception e) {
         if(e instanceof RoomApi.ApiException){
             RoomApi.ApiException api=(RoomApi.ApiException)e;
+            if(api.code.equals("WORKER_UNAVAILABLE"))return "서버를 시작하고 있어요. 잠시 후 다시 시도해 주세요.";
+            if(api.code.equals("VERSION_CONFLICT") || api.code.equals("ROUND_CONFLICT"))return "다른 참여자가 먼저 변경했어요. 최신 내용을 확인한 뒤 다시 시도해 주세요.";
+            if(api.code.equals("ROOM_CANCELLED"))return "취소한 약속이에요.";
+            if(api.code.equals("REVOTE_ACTIVE"))return "재투표를 마친 뒤 변경해 주세요.";
+            if(api.code.equals("VISIT_NOT_DUE"))return "약속 다음 날부터 방문 여부를 남길 수 있어요.";
+            if(api.code.equals("SEARCH_UNAVAILABLE"))return "장소 검색에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.";
             if(api.status==404)return "해당 방이나 초대 코드를 찾지 못했어요.";
             if(api.code.equals("TEAM_ONLY"))return "팀 접속 키를 확인해 주세요.";
             return api.getMessage();

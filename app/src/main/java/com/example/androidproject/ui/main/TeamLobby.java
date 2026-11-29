@@ -22,6 +22,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private final RecyclerView list;
     private final TextView status;
     private final RoomApi api;
+    private final VisitFlow visits;
     private final TeamCalls edits=new TeamCalls();
     private JSONArray rooms=new JSONArray();
     private boolean ready=false;
@@ -30,7 +31,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
 
     TeamLobby(MainActivity home,RecyclerView list){
         this.home=home; this.list=list;
-        api=new RoomApi(home);
+        api=new RoomApi(home);visits=new VisitFlow(home,api);
         status=home.findViewById(R.id.main_rooms_empty);
         home.findViewById(R.id.main_rooms_retry).setOnClickListener(v->refresh());
         list.setAdapter(this);
@@ -65,7 +66,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         api.request("GET","/v1/rooms",null,null,TeamCalls.callback(result->{
             if(attempt!=generation)return;
             rooms=sortByDate(result.optJSONArray("items"));
-            refreshing=false;ready=true;controls(true);notifyDataSetChanged();
+            refreshing=false;ready=true;controls(true);notifyDataSetChanged();visits.refresh();
             if(rooms.length()==0)status("참여한 약속이 없어요.","약속을 만들거나 코드로 참여해 보세요.",false,false);
             else { home.findViewById(R.id.main_rooms_state).setVisibility(View.GONE);status.setVisibility(View.GONE);list.setVisibility(View.VISIBLE); }
         },e->connectionError(attempt,e)));
