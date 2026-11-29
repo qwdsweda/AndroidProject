@@ -97,7 +97,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
         findViewById(R.id.action_primary).setOnClickListener(v->{if(room==null)return;
             if(tab!=2 && array("course").length()>0){tab=2;render();return;}
             boolean confirming=tab==2;
-            write("POST",confirming?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();
+            write("POST",confirming?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=revote().length()>0?0:2;render();
                 if(confirming)showDone();});});
         findViewById(R.id.map_card).setOnClickListener(v->{JSONObject c=findCandidate(selected);if(c!=null)options(c);});
         findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
@@ -107,19 +107,40 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     @Override protected void onSaveInstanceState(@NonNull Bundle state){super.onSaveInstanceState(state);state.putInt("tab",tab);
         state.putBoolean("candidate_map",candidateMap);state.putString("selected",selected);state.putString("selected_course",selectedCourse);}
-    @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();if(api!=null)fetch();}
+    @Override protected void onResume(){super.onResume();active=true;if(map!=null)map.onResume();if(courseMap!=null)courseMap.onResume();idle=0;if(api!=null)fetch();}
     @Override protected void onPause(){active=false;clock.removeCallbacksAndMessages(null);if(map!=null)map.onPause();if(courseMap!=null)courseMap.onPause();super.onPause();}
     @Override protected void onDestroy(){loader.hide();if(api!=null)api.close();if(map!=null)map.close();if(courseMap!=null)courseMap.close();super.onDestroy();}
-    private void schedule(){clock.removeCallbacksAndMessages(null);if(active)clock.postDelayed(this::fetch,offline?8000:3500);}
+    /**
+     * 다시 불러오기 간격: 바뀐 게 없을수록 천천히 (3.5초 → 7초 → 15초 → 30초),
+     * 연결이 끊기면 8초부터 두 배씩 최대 1분. 무언가 바뀌거나 내가 고치면 다시 빠르게.
+     */
+    private int idle, failures;
+    private boolean stopped;
+    private long nextDelay(){
+        if(offline)return Math.min(60000L,8000L<<Math.min(failures-1,3));
+        return idle<3?3500:idle<8?7000:idle<20?15000:30000;
+    }
+    private void schedule(){clock.removeCallbacksAndMessages(null);if(active && !stopped)clock.postDelayed(this::fetch,nextDelay());}
+    /** 방이 지워졌거나(404) 나갔거나(403) 하면 계속 묻지 않고 알려 준 뒤 닫는다 */
+    private boolean gone(Exception e){
+        if(!(e instanceof com.example.androidproject.data.RoomApi.ApiException))return false;
+        int s=((com.example.androidproject.data.RoomApi.ApiException)e).status;
+        if(s!=404 && s!=403)return false;
+        stopped=true;clock.removeCallbacksAndMessages(null);
+        android.widget.Toast.makeText(this,s==404?"이 약속방을 찾을 수 없어요.":"이 약속방에 더 이상 들어갈 수 없어요.",android.widget.Toast.LENGTH_LONG).show();
+        setResult(RESULT_OK);finish();
+        return true;
+    }
+    private org.json.JSONObject revote(){org.json.JSONObject r=room==null?null:room.optJSONObject("revote");return r==null?new org.json.JSONObject():r;}
     private void fetch(){
-        if(!active || reading)return;
+        if(!active || reading || stopped)return;
         if(edits.writing()){schedule();return;}
         reading=true;
         if(room==null)loader.show(this,"약속방을 여는 중이에요");
         api.request("GET",path,null,null,TeamCalls.callback(data->{
             reading=false;loader.hide();boolean changed=offline || room==null || data.optInt("version")>room.optInt("version");
-            offline=false;if(changed)apply(data);schedule();
-        },e->{reading=false;loader.hide();offline=true;render();schedule();}));
+            offline=false;failures=0;idle=changed?0:idle+1;if(changed)apply(data);schedule();
+        },e->{reading=false;loader.hide();if(gone(e))return;offline=true;failures++;render();schedule();}));
     }
     private void apply(JSONObject data){
         if(room!=null && data.optInt("version")<room.optInt("version"))return;
@@ -127,7 +148,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     private void write(String method,String suffix,JSONObject data,Runnable success){
         if(edits.writing() || room==null)return;
-        edits.write(api,method,path+suffix,data,r->{offline=false;apply(r); if(success!=null)success.run();schedule();},
+        edits.write(api,method,path+suffix,data,r->{offline=false;idle=0;apply(r); if(success!=null)success.run();schedule();},
             e->{notice(TeamCalls.message(e));render();fetch();});
     }
     private void sendMessage(){
@@ -157,7 +178,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     private boolean owner(){return room!=null && api.userId().equals(room.optString("ownerId"));}
     private JSONArray votes(JSONObject c){
-        JSONArray tie=room.optJSONObject("revote").optJSONArray(c.optString("category"));
+        JSONArray tie=revote().optJSONArray(c.optString("category"));
         return c.optJSONArray(contains(tie,c.optString("id"))?"revoters":"voters");
     }
     private static boolean contains(JSONArray a,String id){if(a!=null)for(int i=0;i<a.length();i++)if(id.equals(a.optString(i)))return true;return false;}
@@ -199,7 +220,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
                 (tab==2?hasCourse && !confirmed:array("candidates").length()>0)));
         findViewById(R.id.action_secondary).setEnabled(!offline);
         visible(R.id.action_primary,!(tab==2 && !hasCourse));
-        boolean tie=room.optJSONObject("revote").length()>0;
+        boolean tie=revote().length()>0;
         visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
         if(tab==2)CourseEmpty.show(this,array("course").length()==0,()->{tab=0;render();});
         visible(R.id.course_hint,false);
@@ -280,15 +301,15 @@ public final class SharedRoomActivity extends AppCompatActivity {
         dialog.getButton(-1).setEnabled(!"취소".equals(room.optString("status")) && eligible(c));
     }
     private boolean eligible(JSONObject c){
-        JSONObject tie=room.optJSONObject("revote");
+        JSONObject tie=revote();
         return tie.length()==0 || contains(tie.optJSONArray(c.optString("category")),c.optString("id"));
     }
 
     private void bindCandidate(View item,JSONObject c) {
         JSONArray voters=votes(c);
         boolean mine=contains(voters,api.userId());
-        JSONArray tie=room.optJSONObject("revote").optJSONArray(c.optString("category"));
-        boolean eligible=room.optJSONObject("revote").length()==0 || contains(tie,c.optString("id"));
+        JSONArray tie=revote().optJSONArray(c.optString("category"));
+        boolean eligible=revote().length()==0 || contains(tie,c.optString("id"));
         ((android.widget.ImageView)item.findViewById(R.id.cand_icon)).setImageResource(Ui.categoryIcon(c.optString("category")));
         ((TextView)item.findViewById(R.id.cand_category)).setText(c.optString("category"));
         ((TextView)item.findViewById(R.id.cand_name)).setText(c.optString("name"));
@@ -338,7 +359,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
         final int type;Rows(int type){this.type=type;}
         JSONArray items(){
             JSONArray a=array(type==3?"messages":type==2?"course":"candidates");
-            if(type!=0 || room==null || room.optJSONObject("revote").length()==0)return a;
+            if(type!=0 || room==null || revote().length()==0)return a;
             JSONArray tied=new JSONArray();for(int i=0;i<a.length();i++)if(eligible(a.optJSONObject(i)))tied.put(a.optJSONObject(i));
             return tied;
         }
