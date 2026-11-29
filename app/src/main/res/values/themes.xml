@@ -223,4 +223,8 @@
         <item name="android:textColor">@color/gray_500</item>
         <item name="android:textSize">11sp</item>
     </style>
+    <!-- 시작 화면 테마 (StartActivity). 안드로이드 12+ 는 values-v31 에서 시스템 스플래시를 덮어쓴다 -->
+    <style name="Theme.App.Starting" parent="Theme.App">
+        <item name="android:windowBackground">@drawable/splash_window</item>
+    </style>
 </resources>
