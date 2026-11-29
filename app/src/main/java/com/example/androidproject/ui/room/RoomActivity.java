@@ -243,9 +243,12 @@ public class RoomActivity extends AppCompatActivity {
             secondaryBtn.setOnClickListener(v -> addToCourse());
             primaryBtn.setText(done ? "확정 완료" : "이 코스로 확정");
             primaryBtn.setEnabled(!room.course.isEmpty() && !done);
+            // 코스가 비었으면 확정 버튼은 숨긴다 (가운데 안내가 '후보 보러 가기'를 대신함)
+            primaryBtn.setVisibility(room.course.isEmpty() ? View.GONE : View.VISIBLE);
             primaryBtn.setOnClickListener(v -> confirmCourse());
             renderCourse();
         } else {
+            primaryBtn.setVisibility(View.VISIBLE);
             secondaryBtn.setText("장소 추가");
             secondaryBtn.setOnClickListener(v -> addPlace());
             boolean hasCourse=!room.course.isEmpty() && !room.inRevote();
@@ -439,6 +442,7 @@ public class RoomActivity extends AppCompatActivity {
     // ---------- 코스 ----------
     private void renderCourse() {
         course.notifyDataSetChanged();
+        CourseEmpty.show(this, room.course.isEmpty(), () -> selectTab(0));
         boolean done = "확정".equals(room.status);
         courseHint.setText(room.course.isEmpty() ? "아직 코스가 없어요. 후보 탭에서 투표를 마치거나 후보를 더 넣어 주세요"
                 : "카드를 누르면 지도에서 위치를 볼 수 있어요.\n" + (done ? "확정된 코스예요. 순서를 바꾸면 다시 확정해 주세요" : "손잡이를 끌어 순서를 바꾸고, 시간을 눌러 바꿔요"));

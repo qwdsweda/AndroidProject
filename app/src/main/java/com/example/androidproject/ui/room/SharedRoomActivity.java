@@ -182,8 +182,10 @@ public final class SharedRoomActivity extends AppCompatActivity {
         findViewById(R.id.action_primary).setEnabled(!offline && (tab!=2 && hasCourse || owner() &&
                 (tab==2?hasCourse && !confirmed:array("candidates").length()>0)));
         findViewById(R.id.action_secondary).setEnabled(!offline);
+        visible(R.id.action_primary,!(tab==2 && !hasCourse));
         boolean tie=room.optJSONObject("revote").length()>0;
         visible(R.id.room_revote_banner,tie);if(tie)label(R.id.room_revote_banner,"동점인 후보끼리 다시 투표해 주세요.");
+        if(tab==2)CourseEmpty.show(this,array("course").length()==0,()->{tab=0;render();});
         label(R.id.course_hint,array("course").length()==0?"투표 마감 후 업종별 코스가 표시돼요.":room.optString("status")+" · 카드를 누르면 지도에서 위치를 볼 수 있어요.");
         List<MapPin> pins=new ArrayList<>(),route=new ArrayList<>();
         JSONArray a=array("candidates");
