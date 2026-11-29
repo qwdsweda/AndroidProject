@@ -547,7 +547,7 @@ public class ShareReceiveActivity extends FormActivity {
                 }
                 for(int i=0;i<Math.min(5,list.size());i++){
                     com.example.androidproject.data.PlaceSearchResult r=list.get(i);
-                    View c=choice(r.name,(r.category.isEmpty()?"":r.category+" · ")+r.address,false,v->{
+                    View c=choice(r.name,(r.category.isEmpty()?"":com.example.androidproject.data.ShareTextParser.shortCategory(r.category)+" · ")+r.address,false,v->{
                         try{Place saved=new PlaceRepository(this).saveSearchResult(r.toPlace());link(s,saved);render();}
                         catch(Exception e){error(e);}
                     });

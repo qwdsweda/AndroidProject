@@ -60,7 +60,7 @@ public final class SourceAnalysis {
                     api.connectBlocking(name.isEmpty() ? "사용자" : name);
                     result = api.requestBlocking("POST", "/v1/places/identify",
                             TeamCalls.body("text", limit(source.text,6000), "url", limit(instagramPost(source.url),2000),
-                                    "ocr", limit(ocr,6000), "query", sendQuery, "hintAddress", sendAddress,
+                                    "ocr", limit(ShareTextParser.cleanOcr(ocr),6000), "query", sendQuery, "hintAddress", sendAddress,
                                     "hintRegion", region), null);
                 } catch (Exception serverDown) {
                     // 서버가 꺼져 있어도 폰에서 읽은 캡처 글자는 버리지 않는다 → 화면에서 상호·주소를 추정해 채운다
