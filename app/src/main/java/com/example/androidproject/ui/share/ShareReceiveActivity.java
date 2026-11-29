@@ -104,13 +104,13 @@ public class ShareReceiveActivity extends FormActivity {
             JSONObject a=s.analysis;
             JSONArray items=a==null?null:a.optJSONArray("items");
             JSONArray mentions=a==null?null:a.optJSONArray("mentions");
-            if(pickingOther){renderChoose(s,items);return;}
-            if(a!=null&&"choose_mention".equals(a.optString("state"))&&mentions!=null&&mentions.length()>0){renderMentions(s,mentions);return;}
-            if(items!=null&&items.length()>1){renderChoose(s,items);return;}
-            if(items!=null&&items.length()==1){renderFound(s,items.optJSONObject(0),null);return;}
+            if(pickingOther){renderChoose(s,items);deleteLink(s);return;}
+            if(a!=null&&"choose_mention".equals(a.optString("state"))&&mentions!=null&&mentions.length()>0){renderMentions(s,mentions);deleteLink(s);return;}
+            if(items!=null&&items.length()>1){renderChoose(s,items);deleteLink(s);return;}
+            if(items!=null&&items.length()==1){renderFound(s,items.optJSONObject(0),null);deleteLink(s);return;}
             ShareTextParser.Guess guess=ShareTextParser.parseSource(s.text,a);
-            if(guess.found()){renderFound(s,null,guess);return;}
-            renderNotFound(s,a);
+            if(guess.found())renderFound(s,null,guess);else renderNotFound(s,a);
+            deleteLink(s);
         }catch(Exception e){h1("자료를 보여 주지 못했어요");sub("원본은 그대로 있어요. 잠시 뒤 다시 열어 주세요.");error(e);}
     }
 
@@ -177,10 +177,14 @@ public class ShareReceiveActivity extends FormActivity {
                 t.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.blue_600)),"확인할 장소 ".length(),t.length(),0);
                 h.setText(t);androidx.core.view.ViewCompat.setAccessibilityHeading(h,true);
                 head.addView(h,new LinearLayout.LayoutParams(0,-2,1f));
-                head.addView(small("이어서 저장할 수 있어요",R.color.text_faint));
+                TextView clear=link("모두 지우기",R.color.gray_500);clear.setTextSize(13);clear.setMinHeight(0);clear.setPadding(dp(8),dp(6),0,dp(6));
+                final java.util.List<SharedSource> all=pending;
+                clear.setOnClickListener(v->confirmDelete(all,"확인할 장소 "+all.size()+"곳을 모두 지울까요?",false));
+                head.addView(clear);
                 add(head,30);
                 int shown=0;
                 for(SharedSource s:pending){if(++shown>10)break;add(pendingRow(s),shown==1?8:0);}
+                TextView tip=small("길게 누르면 하나씩 지울 수 있어요",R.color.text_faint);tip.setTextSize(12);add(tip,4);
             }
         }catch(Exception ignored){/* 목록을 못 읽어도 시작 화면은 보여 준다 */}
 
@@ -211,7 +215,25 @@ public class ShareReceiveActivity extends FormActivity {
         TextView action=small(failed?"직접 찾기":"확인하기",failed?R.color.gray_500:R.color.blue_600);bold(action);row.addView(action);
         row.setContentDescription(title+", "+kind(s)+", "+(failed?"직접 찾기":"확인하기"));
         row.setOnClickListener(v->startActivity(new Intent(this,ShareReceiveActivity.class).putExtra("source_id",s.id)));
+        row.setOnLongClickListener(v->{confirmDelete(java.util.Collections.singletonList(s),"이 자료를 지울까요?",false);return true;});
         return row;
+    }
+
+    /** 공유 자료와 보관해 둔 캡처 파일을 지운다. 보관함에 저장한 장소는 그대로 둔다 */
+    private void confirmDelete(java.util.List<SharedSource> targets,String title,boolean closeAfter){
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this).setTitle(title)
+            .setMessage("공유한 링크·캡처가 지워져요. 보관함에 저장한 장소는 남아 있어요.")
+            .setNegativeButton("취소",null).setPositiveButton("지우기",(d,w)->{
+                try{
+                    SourceRepository repo=new SourceRepository(this);
+                    for(SharedSource t:targets){
+                        if(!t.imageFile.isEmpty())new File(getFilesDir(),"shared/"+t.imageFile).delete();
+                        repo.delete(t.id);
+                    }
+                    toast(targets.size()>1?targets.size()+"개를 지웠어요":"지웠어요");
+                    if(closeAfter)finish();else render();
+                }catch(Exception e){error(e);}
+            }).show();
     }
 
     // ---------- 읽는 중 ----------
@@ -394,6 +416,12 @@ public class ShareReceiveActivity extends FormActivity {
         }
         bigButton("다른 장소로 바꾸기",R.id.source_confirm,false,
                 v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId).putExtra("place_id",s.placeId)));
+    }
+
+    private void deleteLink(SharedSource s){
+        TextView del=link("이 자료 지우기",R.color.text_faint);del.setTextSize(13);
+        del.setOnClickListener(v->confirmDelete(java.util.Collections.singletonList(s),"이 자료를 지울까요?",true));
+        add(del,16);
     }
 
     // ---------- 공통 조각 ----------

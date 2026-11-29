@@ -58,6 +58,18 @@ public final class SourceRepository {
                 throw new IllegalStateException("공유 자료 저장에 실패했어요. 저장 공간을 확인해 주세요.");
         }
     }
+    /** 공유 자료 하나를 목록에서 지운다 (캡처 파일은 화면 쪽에서 지운다) */
+    public void delete(String id) {
+        synchronized(LOCK) {
+            List<SharedSource> items=all();
+            for(int i=items.size()-1;i>=0;i--)if(items.get(i).id.equals(id))items.remove(i);
+            JSONArray a=new JSONArray();
+            try { for(SharedSource s:items)a.put(s.toJson()); }
+            catch(JSONException e){throw new IllegalStateException("공유 자료를 지우지 못했어요.",e);}
+            if(!prefs.edit().putString("sources",a.toString()).commit())
+                throw new IllegalStateException("공유 자료를 지우지 못했어요. 저장 공간을 확인해 주세요.");
+        }
+    }
     public List<SharedSource> forPlace(String id) { List<SharedSource> r=new ArrayList<>(); for(SharedSource s:all())if(s.placeId.equals(id))r.add(s);return r; }
     public void detachPlace(String id) {for(SharedSource s:forPlace(id)){s.placeId="";s.status="확인 필요";save(s);}}
 }
