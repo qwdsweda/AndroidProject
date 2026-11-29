@@ -53,7 +53,7 @@
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#F0F1F3" />
 
     <!-- 장소 탭 위쪽 고정 지도 (시안 V7): 후보일 땐 후보 핀, 코스일 땐 번호 핀. 누르면 큰 지도 -->
-    <FrameLayout android:id="@+id/place_map_box" android:layout_width="match_parent" android:layout_height="180dp">
+    <FrameLayout android:id="@+id/place_map_box" android:layout_width="match_parent" android:layout_height="260dp">
         <androidx.fragment.app.FragmentContainerView
             android:id="@+id/course_map"
             android:layout_width="match_parent"
