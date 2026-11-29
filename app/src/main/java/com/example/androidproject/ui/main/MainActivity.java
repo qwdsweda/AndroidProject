@@ -167,16 +167,9 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         findViewById(R.id.main_collect).setContentDescription(n > 0 ? "장소 모으기, 확인할 장소 " + n + "곳" : "장소 모으기");
     }
 
+    /** 장소 모으기 화면 (시안 V6Collect): 붙여 넣기 · 캡처 · 확인할 장소 · 지도에서 찾기가 한 화면에 있다 */
     private void collectPlaces() {
-        int n = pendingSources();
-        List<String> labels = new ArrayList<>();
-        List<Runnable> actions = new ArrayList<>();
-        if (n > 0) { labels.add("확인할 장소 " + n + "곳"); actions.add(() -> startActivity(new Intent(this, com.example.androidproject.ui.share.PendingSourcesActivity.class))); }
-        labels.add("링크·글 붙여 넣기 / 캡처 고르기"); actions.add(() -> startActivity(new Intent(this, com.example.androidproject.ui.share.ShareReceiveActivity.class)));
-        labels.add("지도에서 찾기"); actions.add(() -> startActivity(new Intent(this, com.example.androidproject.ui.map.PlaceMapActivity.class)));
-        new MaterialAlertDialogBuilder(this).setTitle("장소 모으기")
-                .setItems(labels.toArray(new String[0]), (d, which) -> actions.get(which).run())
-                .setNegativeButton("닫기", null).show();
+        startActivity(new Intent(this, com.example.androidproject.ui.share.ShareReceiveActivity.class));
     }
 
     // ---------- 내 보관함 ----------

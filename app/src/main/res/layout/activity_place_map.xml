@@ -12,7 +12,7 @@
                 android:layout_width="52dp" android:layout_height="56dp" android:background="@android:color/transparent"
                 app:contentInsetStart="0dp" app:contentInsetEnd="0dp" app:navigationIcon="@drawable/ic_arrow_back" app:navigationContentDescription="뒤로" />
             <EditText android:id="@+id/place_map_query" android:layout_width="0dp" android:layout_weight="1"
-                android:layout_height="wrap_content" android:hint="지역 또는 가게 이름" android:singleLine="true"
+                android:layout_height="wrap_content" android:hint="지역 또는 장소 이름" android:singleLine="true"
                 android:inputType="text" android:imeOptions="actionSearch" android:maxLength="100" android:minHeight="48dp" android:textSize="14sp" />
             <com.google.android.material.button.MaterialButton android:id="@+id/place_map_search"
                 style="@style/Widget.App.Button.Text" android:layout_width="wrap_content" android:layout_height="48dp"
@@ -20,7 +20,7 @@
         </LinearLayout>
         <TextView android:id="@+id/place_map_auth" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:paddingHorizontal="16dp" android:paddingBottom="12dp" android:accessibilityLiveRegion="polite"
-            android:text="지도의 가게 이름이나 아이콘을 눌러 주세요." android:textSize="12sp" android:textColor="@color/gray_700" />
+            android:text="지도의 장소 이름이나 아이콘을 눌러 주세요." android:textSize="12sp" android:textColor="@color/gray_700" />
     </LinearLayout>
     <androidx.core.widget.NestedScrollView android:id="@+id/place_map_sheet" android:layout_width="match_parent"
         android:layout_height="match_parent" android:background="@drawable/bg_sheet_top" android:elevation="8dp"

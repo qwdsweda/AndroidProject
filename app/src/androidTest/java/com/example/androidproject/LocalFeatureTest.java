@@ -71,7 +71,8 @@ public class LocalFeatureTest {
                 android.os.SystemClock.sleep(100);
             }
             assertNotNull("Image share did not finish copying",copied);
-            assertEquals("확인 필요",copied.status);
+            // 캡처를 받으면 바로 장소 찾기(OCR)가 시작되므로 '분석 중/실패'도 정상
+            assertTrue(copied.status,java.util.Arrays.asList("확인 필요","분석 중","분석 실패").contains(copied.status));
             assertTrue(new java.io.File(directory,copied.imageFile).isFile());
             assertFalse(copied.imageFile.equals(fixture.getName()));
         }finally{

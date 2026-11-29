@@ -115,10 +115,9 @@
                         android:layout_marginTop="6dp" android:gravity="center" android:lineSpacingExtra="4dp"
                         android:text="약속을 만들거나 초대 코드로 참여해 주세요" android:accessibilityLiveRegion="polite"
                         android:textColor="@color/gray_500" android:textSize="13sp" />
-                    <com.google.android.material.progressindicator.CircularProgressIndicator android:id="@+id/main_rooms_loading"
-                        android:layout_width="32dp" android:layout_height="32dp" android:layout_marginTop="16dp"
-                        android:indeterminate="true" android:contentDescription="약속 불러오는 중" android:visibility="gone"
-                        app:indicatorSize="28dp" app:trackThickness="3dp" />
+                    <com.example.androidproject.common.MoaLoaderView android:id="@+id/main_rooms_loading"
+                        android:layout_width="88dp" android:layout_height="88dp" android:layout_marginTop="12dp"
+                        android:contentDescription="약속 불러오는 중" android:visibility="gone" />
                     <com.google.android.material.button.MaterialButton android:id="@+id/main_rooms_retry"
                         android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp"
                         android:minWidth="160dp" android:text="다시 연결" android:visibility="gone" />
