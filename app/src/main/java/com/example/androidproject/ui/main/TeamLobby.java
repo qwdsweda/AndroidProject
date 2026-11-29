@@ -63,8 +63,8 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     /** 약속 만들기·참여를 지금 못 하는 이유. 할 수 있으면 null */
     String blockedReason(){
         if(edits.writing())return "처리 중이에요. 잠시만 기다려 주세요.";
-        if(refreshing)return "약속 목록을 불러오는 중이에요. 잠시 후 다시 눌러 주세요.";
-        if(!ready)return "서버에 연결되지 않았어요. 아래 ‘다시 시도’를 눌러 주세요.";
+        // 목록을 불러오는 중이어도 막지 않는다: 이미 연결돼 있으면 바로, 연결 중이면 연결되는 대로 이어서 처리
+        if(!ready && !refreshing)return "서버에 연결되지 않았어요. 아래 ‘다시 시도’를 눌러 주세요.";
         return null;
     }
     private void status(String title,String message,boolean loading,boolean retry) {
@@ -107,6 +107,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
             home.getSharedPreferences(CACHE,android.content.Context.MODE_PRIVATE).edit()
                     .putString("rooms",items==null?"[]":items.toString()).apply();
             refreshing=false;ready=true;controls(true);notifyDataSetChanged();visits.refresh();
+            if(pending!=null){Runnable next=pending;pending=null;loader.hide();next.run();}
             if(rooms.length()==0){shown=false;
                 boolean any=items!=null&&items.length()>0;
                 status(any?"다가오는 약속이 없어요.":"참여한 약속이 없어요.",any?"지난 약속은 마이에서 볼 수 있어요.":"약속을 만들거나 코드로 참여해 보세요.",false,false);}
@@ -132,6 +133,8 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private void connectionError(int attempt,Exception e){
         if(attempt==generation){
             refreshing=false;connectedAs=null;
+            if(pending!=null){pending=null;loader.hide();
+                Snackbar.make(list.getRootView(),"서버에 연결하지 못해서 보내지 못했어요. 잠시 후 다시 해 주세요.",Snackbar.LENGTH_LONG).show();}
             // 이미 보여 준 목록이 있으면 그대로 두고 조용히 넘어간다 (다음에 홈에 올 때 다시 시도)
             if(shown && rooms.length()>0)return;
             status("약속을 불러오지 못했어요",TeamCalls.message(e),false,true);
@@ -140,8 +143,16 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     }
     void create(String name,long time){ submit("/v1/rooms", TeamCalls.body("name",name,"appointmentAtMillis",time)); }
     void join(String code){ submit("/v1/rooms/join",TeamCalls.body("code",code)); }
+    /** 서버 연결 중에 누른 약속 만들기·참여: 연결되면 이어서 보낸다 */
+    private Runnable pending;
     private void submit(String path,JSONObject body){
-        if(!ready || edits.writing())return;
+        if(edits.writing())return;
+        if(!ready){
+            if(!refreshing)return;
+            pending=()->submit(path,body);
+            loader.show(home,"서버를 깨우는 중이에요");
+            return;
+        }
         controls(false);
         loader.show(home, path.endsWith("join") ? "약속방에 들어가는 중이에요" : "약속방을 만드는 중이에요");
         edits.write(api,"POST",path,body,r->{loader.hide();controls(true);loadedAt=0;open(r);},e->{
