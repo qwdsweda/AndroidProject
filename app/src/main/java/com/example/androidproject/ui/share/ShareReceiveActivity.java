@@ -298,10 +298,40 @@ public class ShareReceiveActivity extends FormActivity {
         else if(state==1)dot.setBackgroundResource(R.drawable.bg_step_now);
         else dot.setBackgroundResource(R.drawable.bg_field_round);
         dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(dot,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        if(state==1){
+            // 진행 중인 단계: 빈 동그라미 대신 도는 스피너
+            com.google.android.material.progressindicator.CircularProgressIndicator spin=
+                    new com.google.android.material.progressindicator.CircularProgressIndicator(this);
+            spin.setIndeterminate(true);spin.setIndicatorSize(dp(22));spin.setTrackThickness(dp(3));
+            spin.setIndicatorColor(getColor(R.color.blue_600));spin.setTrackColor(getColor(R.color.tint_blue));
+            spin.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            FrameLayout box=new FrameLayout(this);
+            box.addView(spin,new FrameLayout.LayoutParams(-2,-2,android.view.Gravity.CENTER));
+            row.addView(box,new LinearLayout.LayoutParams(dp(24),dp(24)));
+        }else row.addView(dot,new LinearLayout.LayoutParams(dp(24),dp(24)));
         TextView t=small(text,state==0?R.color.text_faint:state==1?R.color.blue_600:R.color.gray_900);t.setTextSize(15);if(state>0)bold(t);
         LinearLayout.LayoutParams tl=new LinearLayout.LayoutParams(-2,-2);tl.leftMargin=dp(12);row.addView(t,tl);
+        if(state==1)waveText(t);
         return row;
+    }
+
+    /** 진행 중인 단계 글자 위로 밝은 띠가 왼쪽 → 오른쪽으로 흘러가는 물결 */
+    private void waveText(TextView t){
+        int base=getColor(R.color.blue_600),light=0xFFA9B8FF;
+        android.animation.ValueAnimator wave=android.animation.ValueAnimator.ofFloat(0f,1f);
+        wave.setDuration(1400);wave.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        wave.setInterpolator(new android.view.animation.LinearInterpolator());
+        wave.addUpdateListener(an->{
+            float w=t.getWidth();if(w<=0)return;
+            float band=w*0.35f,x=-band+(w+2*band)*(float)an.getAnimatedValue();
+            t.getPaint().setShader(new android.graphics.LinearGradient(x-band,0,x+band,0,
+                    new int[]{base,light,base},new float[]{0f,0.5f,1f},android.graphics.Shader.TileMode.CLAMP));
+            t.invalidate();
+        });
+        t.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View v){wave.start();}
+            @Override public void onViewDetachedFromWindow(View v){wave.cancel();t.getPaint().setShader(null);}
+        });
     }
 
     // ---------- 찾은 장소 확인 ----------
