@@ -52,7 +52,7 @@ public final class SourceAnalysis {
                     String name = new UserPrefs(app).getNickname();
                     api.connectBlocking(name.isEmpty() ? "사용자" : name);
                     result = api.requestBlocking("POST", "/v1/places/identify",
-                            TeamCalls.body("text", limit(source.text,6000), "url", limit(source.url,2000),
+                            TeamCalls.body("text", limit(source.text,6000), "url", limit(instagramPost(source.url),2000),
                                     "ocr", limit(ocr,6000), "query", query, "hintAddress", address,
                                     "hintRegion", region), null);
                 } catch (Exception serverDown) {
@@ -82,6 +82,19 @@ public final class SourceAnalysis {
                 }
             } finally { running.remove(source.id); }
         });
+    }
+
+    private static final java.util.regex.Pattern IG_POST = java.util.regex.Pattern.compile(
+            "https?://(?:www\\.)?instagram\\.com/(?:[A-Za-z0-9._]{1,30}/)?(?:p|reel|reels)/([A-Za-z0-9_-]{5,32})");
+
+    /**
+     * 서버는 instagram.com/p/ID/ 모양만 받는다. 계정 이름이 낀 링크(/seoulhotple/p/ID/?img_index=1)나
+     * 릴스(/reel/ID/)는 서버가 열어 보지도 않고 버려서, 보내기 전에 /p/ID/ 로 바꾼다.
+     */
+    static String instagramPost(String url) {
+        if (url == null) return "";
+        java.util.regex.Matcher m = IG_POST.matcher(url);
+        return m.find() ? "https://www.instagram.com/p/" + m.group(1) + "/" : url;
     }
 
     private static String limit(String text, int length) {
