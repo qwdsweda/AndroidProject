@@ -60,11 +60,12 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         home.findViewById(R.id.main_create).setAlpha(on?1f:0.45f);
         home.findViewById(R.id.main_join).setAlpha(on?1f:0.45f);
     }
+    static final String OFFLINE="서버에 연결되지 않았어요.";
     /** 약속 만들기·참여를 지금 못 하는 이유. 할 수 있으면 null */
     String blockedReason(){
         if(edits.writing())return "처리 중이에요. 잠시만 기다려 주세요.";
         // 목록을 불러오는 중이어도 막지 않는다: 이미 연결돼 있으면 바로, 연결 중이면 연결되는 대로 이어서 처리
-        if(!ready && !refreshing)return "서버에 연결되지 않았어요. 아래 ‘다시 시도’를 눌러 주세요.";
+        if(!ready && !refreshing)return OFFLINE;
         return null;
     }
     private void status(String title,String message,boolean loading,boolean retry) {
