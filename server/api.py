@@ -11,6 +11,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from place_search import Handler as SearchHandler, load_env
 from store import ApiError, Store
+from identify import identify
+from place_search import SearchError
 
 
 class ApiHandler(SearchHandler):
@@ -54,10 +56,16 @@ class ApiHandler(SearchHandler):
                     raise ApiError(400, 'INVALID_JSON', 'Invalid JSON')
             auth = self.headers.get('Authorization', '')
             token = auth[7:] if auth.startswith('Bearer ') else ''
+            if parsed.path == '/v1/places/identify' and self.command == 'POST':
+                self.server.store.call('GET', '/v1/me', token=token)
+                self.reply(200, identify(data))
+                return
             result = self.server.store.call(self.command, parsed.path, data, token,
                 self.headers.get('Idempotency-Key', ''),
                 {key: value[0] for key, value in parse_qs(parsed.query).items()})
             self.reply(200, result)
+        except SearchError as e:
+            self.reply(e.status, {'error': {'code': 'SEARCH_UNAVAILABLE', 'message': e.message}})
         except ApiError as e:
             self.reply(e.status, {'error': {'code': e.code, 'message': e.message}})
         except (TimeoutError, ConnectionError):

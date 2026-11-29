@@ -7,6 +7,7 @@ import secrets
 import sqlite3
 import time
 import uuid
+import visits
 from contextlib import closing
 from pathlib import Path
 
@@ -78,6 +79,9 @@ class Store:
             CREATE TABLE IF NOT EXISTS requests (
                 user_id TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
                 result TEXT NOT NULL, PRIMARY KEY(user_id,request_id));
+            CREATE TABLE IF NOT EXISTS visit_decisions (
+                user_id TEXT REFERENCES users(id), room_id TEXT REFERENCES rooms(id),
+                decided_at INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(user_id,room_id));
             PRAGMA user_version=1;
             ''')
 
@@ -178,6 +182,21 @@ class Store:
         if path == '/v1/session' and method == 'DELETE':
             db.execute('UPDATE users SET expires=0 WHERE id=?', (user['id'],))
             return {'revoked': True}
+        visit_path = re.fullmatch(r'/v1/visits/([a-f0-9-]{36})', path)
+        if visit_path and method == 'PUT':
+            row = db.execute('SELECT doc FROM visit_decisions WHERE user_id=? AND room_id=?',
+                             (user['id'],visit_path[1])).fetchone()
+            require(row is not None, 'Visit not found', 404, 'NOT_FOUND')
+            record = json.loads(row['doc'])
+            require(data.get('revision') == record['revision'], 'Visit changed', 409, 'VERSION_CONFLICT')
+            record['places'] = visits.select(record['options'], data.get('candidateIds'))
+            record['mode'] = 'manual' if record['places'] else 'skip'
+            record['revision'] += 1
+            db.execute('UPDATE visit_decisions SET doc=? WHERE user_id=? AND room_id=?',
+                       (json.dumps(record, ensure_ascii=False), user['id'],visit_path[1]))
+            return record
+        if path == '/v1/visits' and method == 'GET':
+            return visits.agenda(db, user['id'], now())
         if path == '/v1/rooms':
             if method == 'GET':
                 items = []
@@ -207,6 +226,7 @@ class Store:
             require(row is not None, 'Invite code not found', 404, 'NOT_FOUND')
             room = json.loads(row['doc'])
             if not db.execute('SELECT 1 FROM members WHERE room_id=? AND user_id=?', (room['id'], user['id'])).fetchone():
+                require(room['status'] != '취소', 'Appointment cancelled', 409, 'ROOM_CANCELLED')
                 require(db.execute('SELECT count(*) AS n FROM members WHERE room_id=?', (room['id'],)).fetchone()['n'] < 50, 'Room is full', 409, 'LIMIT_REACHED')
                 require(db.execute('SELECT count(*) AS n FROM members WHERE user_id=?', (user['id'],)).fetchone()['n'] < 100, 'Room limit reached', 409, 'LIMIT_REACHED')
                 db.execute('INSERT INTO members VALUES (?,?)', (room['id'], user['id']))
@@ -218,7 +238,54 @@ class Store:
         tail = parts[3:]
         if not tail and method == 'GET':
             return self.snapshot(db, room)
-        if tail == ['messages']:
+        if tail == ['visits'] and method == 'POST':
+            existing = db.execute('SELECT doc FROM visit_decisions WHERE user_id=? AND room_id=?',
+                                  (user['id'],room['id'])).fetchone()
+            if existing:
+                return json.loads(existing['doc'])
+            self.version(room, data)
+            require(visits.due(room, now()), 'Not a past confirmed appointment', 409, 'VISIT_NOT_DUE')
+            selected = data.get('candidateIds')
+            options = visits.choices(room)
+            places = visits.select(options, selected)
+            mode = data.get('mode', 'manual')
+            require(mode in ('manual', 'auto', 'skip'), 'Invalid visit mode')
+            require(mode != 'skip' or not selected, 'Skipped visits must be empty')
+            record = dict(roomId=room['id'], name=room['name'], appointmentAtMillis=room['appointmentAtMillis'],
+                          mode=mode, places=places, options=options, revision=1)
+            db.execute('INSERT INTO visit_decisions(user_id,room_id,decided_at,doc) VALUES (?,?,?,?)',
+                       (user['id'],room['id'],now(),json.dumps(record,ensure_ascii=False)))
+            return record
+        if tail == ['leave'] and method == 'POST':
+            require(room['status'] == '취소' or user['id'] != room['ownerId'], 'Transfer ownership before leaving', 409, 'TRANSFER_FIRST')
+            db.execute('DELETE FROM members WHERE room_id=? AND user_id=?', (room['id'],user['id']))
+            for c in room['candidates']:
+                for key in ('voters','revoters'):
+                    if user['id'] in c[key]:
+                        c[key].remove(user['id'])
+            self.save(db,room)
+            return {'left': True}
+        if room['status'] == '취소' and method != 'GET':
+            raise ApiError(409, 'ROOM_CANCELLED', 'Appointment cancelled')
+        if tail == ['schedule'] and method == 'PUT':
+            self.owner(room,user)
+            self.version(room,data)
+            room['appointmentAtMillis'] = integer(data.get('appointmentAtMillis'),1,4102444800000)
+        elif tail == ['cancel'] and method == 'POST':
+            self.owner(room,user)
+            self.version(room,data)
+            room['status'] = '취소'
+        elif method == 'DELETE' and (len(tail)==2 and tail[0]=='messages' or
+                                     len(tail)==4 and tail[0]=='candidates' and tail[2]=='comments'):
+            seq = tail[-1]
+            require(bool(re.fullmatch(r'[0-9]{1,18}',seq)), 'Invalid message number')
+            cid = '' if len(tail)==2 else tail[1]
+            row = db.execute('SELECT user_id FROM messages WHERE room_id=? AND candidate_id=? AND seq=?',
+                             (room['id'],cid,int(seq))).fetchone()
+            require(row is not None,'Message not found',404,'NOT_FOUND')
+            require(row['user_id']==user['id'],'Only the author may delete',403,'FORBIDDEN')
+            db.execute('DELETE FROM messages WHERE seq=?',(int(seq),))
+        elif tail == ['messages']:
             if method == 'GET':
                 return self.messages(db, room['id'], '', query)
             if method == 'POST':

@@ -107,6 +107,10 @@ public class PlaceDetailActivity extends FormActivity {
             if(sources.isEmpty())body(p.hasCoordinates()?"지도에서 찾은 장소예요. 상세 정보는 네이버 지도에서 확인할 수 있어요.":"연결된 공유 원본이 없어요.");
             int index=0;for(SharedSource source:sources){final String id=source.id;
                 linkRow(sourceLabel(source,++index),v->startActivity(new Intent(this,ShareReceiveActivity.class).putExtra("source_id",id)));}
+            // 서버 모드: 이 장소를 어느 약속에서 다녀왔는지 (VisitHistoryActivity, 팀 인수인계 기능)
+            if(com.example.androidproject.BuildConfig.TEAM_MODE)
+                linkRow("이 장소의 방문 이력",v->startActivity(new Intent(this,com.example.androidproject.ui.settings.VisitHistoryActivity.class)
+                        .putExtra("name",p.displayName()).putExtra("address",p.address)));
 
             MaterialButton delete=button("보관함에서 삭제",R.id.detail_delete,v->new MaterialAlertDialogBuilder(this).setTitle("이 장소를 삭제할까요?")
                 .setMessage("공유 원본은 확인 필요 자료로 남겨요. 방에 공유한 후보는 별도로 관리돼요.")

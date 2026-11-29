@@ -12,6 +12,7 @@ import psycopg
 from place_search import SearchError, search_naver
 from postgres_store import PostgresStore
 from store import ApiError
+from identify import identify
 
 
 def create_app():
@@ -21,7 +22,7 @@ def create_app():
         raise RuntimeError('Set a random MOA_ORIGIN_SECRET (32+ characters)')
     # Probe once per worker instance. Never silently start an empty SQLite database.
     if not store.ready():
-        raise RuntimeError('Apply PostgreSQL migration 001 before starting the worker')
+        raise RuntimeError('Apply PostgreSQL migrations 001 through 003 before starting the worker')
     buckets = {'search': deque(), 'api': deque(), 'sessions': deque()}
     lock = Lock()
 
@@ -66,6 +67,10 @@ def create_app():
                 if not isinstance(data, dict):
                     raise ValueError('Expected object')
                 json.dumps(data, allow_nan=False)
+        if path == '/v1/places/identify' and method == 'POST':
+            store.call('GET', '/v1/me', token=env.get('HTTP_X_MOA_SESSION',''))
+            limit('search', 60)
+            return identify(data)
         return store.call(method, path, data, env.get('HTTP_X_MOA_SESSION',''),
                           env.get('HTTP_IDEMPOTENCY_KEY',''), query)
 
@@ -74,7 +79,7 @@ def create_app():
         try:
             result = dispatch(env)
         except SearchError as e:
-            status, result = e.status, {'error': e.message}
+            status, result = e.status, {'error': {'code': 'SEARCH_UNAVAILABLE', 'message': e.message}}
         except ApiError as e:
             status, result = e.status, {'error': {'code': e.code, 'message': e.message}}
         except (ValueError, RecursionError):

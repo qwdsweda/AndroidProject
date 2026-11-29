@@ -35,6 +35,8 @@ import static com.example.androidproject.data.TeamCalls.body;
 
 /** Shared-room UI: only confirmed server snapshots change the displayed room state. */
 public final class SharedRoomActivity extends AppCompatActivity {
+    private final androidx.activity.result.ActivityResultLauncher<android.content.Intent> manage=registerForActivityResult(
+            new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),result->{if(result.getResultCode()==RESULT_OK)finish();});
     private final Handler clock=new Handler(Looper.getMainLooper());
     private final TeamCalls edits=new TeamCalls();
     private final int[] tabs={R.id.tab_candidates,R.id.tab_map,R.id.tab_course,R.id.tab_messages};
@@ -69,6 +71,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
         courseMap=new SavedPlacesMap(this,R.id.course_map,findViewById(R.id.course_map_status),saved!=null && saved.getInt("tab",3)==2,null);
         map.setOnPinClick(pin->{selected=pin.id;render();});
         courseMap.setOnPinClick(pin->{selectedCourse=pin.id;JSONObject candidate=findCandidate(pin.id);if(candidate!=null)options(candidate);});
+        visible(R.id.room_manage,true);
+        findViewById(R.id.room_manage).setOnClickListener(v->manage.launch(new android.content.Intent(this,RoomManageActivity.class).putExtra("room_id",id)));
         input=findViewById(R.id.room_message_input);
         findViewById(R.id.room_message_send).setOnClickListener(v->sendMessage());
         input.setOnEditorActionListener((v,action,e)->{if(action!=EditorInfo.IME_ACTION_SEND)return false;sendMessage();return true;});
@@ -161,7 +165,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
         if(room!=null)for(int i=0;i<array("candidates").length();i++)
             if(contains(votes(array("candidates").optJSONObject(i)),api.userId()))myVotes++;
         RoomSections.bind(this,tab,array("candidates").length(),myVotes);
-        visible(R.id.room_composer,tab==3);visible(R.id.room_actions,tab!=3 && room!=null);
+        boolean open=room==null || !"취소".equals(room.optString("status"));
+        visible(R.id.room_composer,tab==3 && open);visible(R.id.room_actions,tab!=3 && room!=null && open);
         visible(R.id.room_filter,false);
         label(R.id.room_invite_text,offline?"연결이 끊겼어요 · 눌러서 다시 연결":room==null?"방을 불러오는 중…":"초대 코드 "+room.optString("code"));
         findViewById(R.id.room_message_send).setEnabled(room!=null && !offline);
@@ -241,9 +246,14 @@ public final class SharedRoomActivity extends AppCompatActivity {
         String prefix="/candidates/"+c.optString("id");
         boolean selectedVote=contains(votes(c),api.userId());
         int round=room.optInt("round");
-        new MaterialAlertDialogBuilder(this).setTitle(c.optString("name")).setMessage(c.optString("address")+"\n"+c.optString("category")+" · "+votes(c).length()+"표")
+        androidx.appcompat.app.AlertDialog dialog=new MaterialAlertDialogBuilder(this).setTitle(c.optString("name")).setMessage(c.optString("address")+"\n"+c.optString("category")+" · "+votes(c).length()+"표")
             .setPositiveButton(selectedVote?"투표 취소":"투표",(d,w)->write("PUT",prefix+"/vote",body("selected",!selectedVote,"round",round),null))
             .setNeutralButton("후보 의견",(d,w)->comments(c,prefix)).setNegativeButton("닫기",null).show();
+        dialog.getButton(-1).setEnabled(!"취소".equals(room.optString("status")) && eligible(c));
+    }
+    private boolean eligible(JSONObject c){
+        JSONObject tie=room.optJSONObject("revote");
+        return tie.length()==0 || contains(tie.optJSONArray(c.optString("category")),c.optString("id"));
     }
 
     private void bindCandidate(View item,JSONObject c) {
@@ -288,6 +298,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
             if(!active)return;
             StringBuilder history=new StringBuilder();JSONArray a=r.optJSONArray("items");
             for(int i=0;i<a.length();i++){JSONObject m=a.optJSONObject(i);history.append(m.optString("author")).append(": ").append(m.optString("text")).append('\n');}
+            if("취소".equals(room.optString("status"))){new MaterialAlertDialogBuilder(this).setTitle("후보 의견").setMessage(history).setPositiveButton("닫기",null).show();return;}
             EditText field=new EditText(this);field.setHint("후보에 대한 의견");
             new MaterialAlertDialogBuilder(this).setTitle(c.optString("name")).setMessage(history.length()==0?"첫 의견을 남겨 보세요.":history)
                     .setView(field).setPositiveButton("보내기",(d,w)->{String value=field.getText().toString();if(!RoomStore.trimWhitespace(value).isEmpty())
@@ -296,7 +307,12 @@ public final class SharedRoomActivity extends AppCompatActivity {
     }
     private final class Rows extends RecyclerView.Adapter<Rows.Holder>{
         final int type;Rows(int type){this.type=type;}
-        JSONArray items(){return array(type==3?"messages":type==2?"course":"candidates");}
+        JSONArray items(){
+            JSONArray a=array(type==3?"messages":type==2?"course":"candidates");
+            if(type!=0 || room==null || room.optJSONObject("revote").length()==0)return a;
+            JSONArray tied=new JSONArray();for(int i=0;i<a.length();i++)if(eligible(a.optJSONObject(i)))tied.put(a.optJSONObject(i));
+            return tied;
+        }
         public int getItemCount(){return items().length();}
         public int getItemViewType(int pos){return type==3 && api.userId().equals(items().optJSONObject(pos).optString("authorId"))?1:0;}
         @NonNull public Holder onCreateViewHolder(@NonNull ViewGroup group,int mine){
@@ -312,7 +328,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
             ((TextView)h.itemView.findViewById(R.id.shared_place_eyebrow)).setText(type==2?
                     obj.optString("time"):c.optString("category"));
             ((TextView)h.itemView.findViewById(R.id.shared_place_name)).setText(c.optString("name"));
-            ((TextView)h.itemView.findViewById(R.id.shared_place_meta)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표");
+            ((TextView)h.itemView.findViewById(R.id.shared_place_meta)).setText(c.optString("category")+" · "+c.optString("region")+" · "+votes(c).length()+"표"+(contains(votes(c),api.userId())?" · 내 투표":""));
             h.itemView.setOnClickListener(v->{
                 if(type!=2){options(c);return;}
                 if(courseMap.focusOnPin(c.optString("id")))selectedCourse=c.optString("id");

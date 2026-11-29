@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Receives and preserves raw data. No Instagram fetching, OCR, or place matching is faked. */
+/** Preserve the original share until the user confirms a specific place. */
 public class ShareReceiveActivity extends FormActivity {
     private static final ExecutorService IO=Executors.newSingleThreadExecutor();
     private static final Set<String> IMPORTING=java.util.Collections.newSetFromMap(new ConcurrentHashMap<String,Boolean>());
@@ -62,14 +62,14 @@ public class ShareReceiveActivity extends FormActivity {
     @Override protected void onStop(){handler.removeCallbacks(refresh);super.onStop();}
     @Override protected void onSaveInstanceState(Bundle state){state.putString("source_id",sourceId);super.onSaveInstanceState(state);}
     private void ensureSource(){if(sourceId==null){SharedSource s=new SourceRepository(this).create(input==null?"":input.getText().toString());sourceId=s.id;}}
-    private String stamp(SharedSource s){return s.status+s.error+s.imageFile+s.placeId;}
+    private String stamp(SharedSource s){return s.status+s.error+s.imageFile+s.placeId+String.valueOf(s.analysis);}
     private void render(){
         content.removeAllViews();
         if(sourceId==null){
             text("다른 앱의 공유 메뉴에서 ‘장소 모으기’를 선택하거나, 링크·글을 붙여 넣어 주세요.");
             input=field("공유 링크 또는 글","",R.id.source_text);input.setSingleLine(false);input.setMinLines(3);
-            primary(button("원본 저장",R.id.source_submit,v->{try{if(input.getText().toString().trim().isEmpty()){input.setError("링크나 글을 입력해 주세요.");return;}
-                if(input.length()>100000){input.setError("100,000자 이내로 입력해 주세요.");return;}ensureSource();render();}catch(Exception e){error(e);}}));
+            button("원본 저장",R.id.source_submit,v->{try{if(input.getText().toString().trim().isEmpty()){input.setError("링크나 글을 입력해 주세요.");return;}
+                if(input.length()>100000){input.setError("100,000자 이내로 입력해 주세요.");return;}ensureSource();render();}catch(Exception e){error(e);}});
             button("캡처 한 장 선택",R.id.source_image,v->pick.launch(new String[]{"image/*"}));return;
         }
         try{
@@ -78,21 +78,24 @@ public class ShareReceiveActivity extends FormActivity {
             if(s.status.equals("원본 저장 중")&&!IMPORTING.contains(s.id)){
                 s.status="저장 실패";s.error="이미지 저장이 중단됐어요. 캡처를 다시 선택해 주세요.";repo.save(s);
             }
+            if(s.status.equals("분석 중") && !SourceAnalysis.busy(s.id)){
+                s.status="확인 필요";s.error="분석이 중단됐어요. 다시 시도해 주세요.";repo.save(s);
+            }
             rendered=stamp(s);
             text("상태 · "+s.status).setId(R.id.source_status);
-            ShareTextParser.Guess guess=ShareTextParser.parse(s.text);
-            if(s.placeId.isEmpty()&&guess.found()){
-                // 공유 글에서 찾은 장소를 먼저 보여 주고, 버튼 하나로 확인 화면에 채워 넘긴다
+            // 서버 없이 쓸 때: 네이버지도·카카오맵 공유 글에서 상호·주소를 바로 읽어 확인 화면에 채운다 (ShareTextParser)
+            ShareTextParser.Guess guess=com.example.androidproject.BuildConfig.TEAM_MODE?new ShareTextParser.Guess():ShareTextParser.parse(s.text);
+            boolean quick=s.placeId.isEmpty()&&guess.found();
+            if(quick){
                 title(guess.name.isEmpty()?"주소를 찾았어요":guess.name);
                 if(!guess.address.isEmpty())text(guess.address);
                 text("공유한 글에서 찾은 장소예요. 맞는지 확인만 하면 보관돼요.");
-            }else if(s.placeId.isEmpty()){
-                text(s.text.trim().isEmpty()||!s.imageFile.isEmpty()&&s.url.isEmpty()&&s.text.trim().length()<10
-                        ?"캡처에서는 아직 장소를 자동으로 찾지 못해요. 상호와 주소를 직접 입력해 주세요."
-                        :"글에서 장소를 찾지 못했어요. 상호와 주소를 직접 입력해 주세요.");
             }
+            if(s.placeId.isEmpty()) text("장소 찾기를 누르면 공유 글과 캡처에서 읽은 글자로 네이버 장소를 검색해요. 이미지는 기기에 보관해요.");
             if(!s.text.isEmpty()){TextView raw=text(s.text);raw.setTextIsSelectable(true);}
             if(!s.error.isEmpty())text(s.error);
+            if(!s.placeId.isEmpty() && s.analysis!=null && (!s.analysis.optString("previewText").isEmpty() || !s.analysis.optString("ocrText").isEmpty()))
+                evidenceButton(s.analysis);
             if(!s.imageFile.isEmpty()){
                 File image=new File(getFilesDir(),"shared/"+s.imageFile);
                 if(image.isFile()){
@@ -110,12 +113,76 @@ public class ShareReceiveActivity extends FormActivity {
                 }else text("원본 이미지 파일이 없어요. 캡처를 다시 선택해 주세요.");
             }
             if(!s.url.isEmpty())button("원본 링크 열기",android.view.View.generateViewId(),v->openUrl(s.url));
-            if(!s.status.equals("원본 저장 중")){
-                primary(button(s.placeId.isEmpty()&&guess.found()?"확인하고 보관하기":"장소 직접 확인·연결",R.id.source_confirm,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId).putExtra("place_id",s.placeId))));
+            if(!s.status.equals("원본 저장 중") && !s.status.equals("분석 중")){
+                if(s.placeId.isEmpty()) recognition(s);
+                android.widget.Button confirm=button(quick?"확인하고 보관하기":"장소 직접 확인·연결",R.id.source_confirm,v->startActivity(new Intent(this,PlaceEditActivity.class).putExtra("source_id",sourceId).putExtra("place_id",s.placeId)));
+                if(quick)primary((com.google.android.material.button.MaterialButton)confirm);
                 button(s.imageFile.isEmpty()?"캡처 다시 선택":"캡처 바꾸기",R.id.source_image,v->pick.launch(new String[]{"image/*"}));
             }
             button("개인 보관함 보기",android.view.View.generateViewId(),v->{startActivity(new Intent(this,ArchiveActivity.class));finish();});
         }catch(Exception e){text("자료를 표시하지 못했어요. 원본은 삭제하지 않았어요.");error(e);}
+    }
+    private void recognition(SharedSource source) {
+        org.json.JSONObject result=source.analysis;
+        if(result!=null) {
+            String state=result.optString("state");
+            if(state.equals("choose_mention")) text("여러 가게가 있어요. 저장할 가게를 골라 주세요.");
+            else if(state.equals("matched")) text("상호와 주소가 일치해요. 아래 장소를 눌러 저장해 주세요.");
+            else if(state.equals("review")) text("네이버 검색 결과예요. 지점명과 주소를 확인해 주세요.");
+            else if(result.optBoolean("mapLinkOnly"))
+                text("지도 링크에서 가게 이름을 읽지 못했어요. 원본 링크를 열어 네이버지도에서 ‘공유 → 모아밥’을 누르면 상호와 주소가 함께 전달돼요.");
+            else text("가게를 특정하지 못했어요. 상호나 주소를 입력하거나 캡처를 추가해 주세요.");
+            org.json.JSONArray mentions=result.optJSONArray("mentions"), items=result.optJSONArray("items");
+            if(!result.optString("previewText").isEmpty() || !result.optString("ocrText").isEmpty())
+                evidenceButton(result);
+            if(!result.optString("previewImage").isEmpty())
+                button("공개 미리보기 사진에서 글자 읽기",android.view.View.generateViewId(),v->{
+                    try{SourceAnalysis.start(this,source,"","","",true);render();}catch(Exception e){error(e);}
+                });
+            if(state.equals("choose_mention") && mentions!=null) for(int i=0;i<mentions.length();i++) {
+                org.json.JSONObject item=mentions.optJSONObject(i);
+                button(item.optString("name")+"\n"+item.optString("address"), android.view.View.generateViewId(),
+                        v->{try{
+                            SourceAnalysis.start(this,source,item.optString("name"),item.optString("address"),
+                                    item.optString("region"),false);
+                            render();
+                        }catch(Exception e){error(e);}});
+            }
+            if(items!=null) for(int i=0;i<items.length();i++) {
+                org.json.JSONObject item=items.optJSONObject(i);
+                button(item.optString("name")+"\n"+item.optString("address"),android.view.View.generateViewId(),v->{
+                    try {
+                        Place place=new PlaceRepository(this).saveSearchResult(new PlaceSearchResult(item).toPlace());
+                        source.placeId=place.id;source.status="식별 완료";source.error="";
+                        new SourceRepository(this).save(source);render();
+                    } catch(Exception e){error(e);}
+                });
+            }
+        }
+        if(source.text.trim().equals(source.url) && !source.url.isEmpty()){
+            SourceRepository sources = new SourceRepository(this);
+            String id = sources.previousMapPlace(source);
+            Place saved = id.isEmpty() ? null : new PlaceRepository(this).find(id);
+            if(saved != null) button("이 링크로 저장한 장소 연결\n"+saved.name+"\n"+saved.address,
+                    android.view.View.generateViewId(),v->{
+                        try{source.placeId=saved.id;source.status="식별 완료";sources.save(source);render();}
+                        catch(Exception e){error(e);}
+                    });
+        }
+        button(result==null?"공유 자료에서 장소 찾기":"원본으로 다시 찾기",android.view.View.generateViewId(),v->analyze(source,""));
+        EditText query=field("상호 또는 주소로 다시 찾기","",android.view.View.generateViewId());
+        button("네이버 검색",android.view.View.generateViewId(),v->{
+            String q=query.getText().toString().trim();
+            if(q.isEmpty()||q.length()>100){query.setError("상호나 주소를 100자 이내로 입력해 주세요.");return;}
+            analyze(source,q);
+        });
+    }
+    private void evidenceButton(org.json.JSONObject result) {
+        button("식별에 사용한 글 보기",android.view.View.generateViewId(),v->new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("원본에서 읽은 글").setMessage(result.optString("previewText")+"\n"+result.optString("ocrText")).setPositiveButton("닫기",null).show());
+    }
+    private void analyze(SharedSource source,String query) {
+        try {SourceAnalysis.start(this,source,query);render();} catch(Exception e){error(e);}
     }
     private void importImage(Uri uri){
         if(!"content".equals(uri.getScheme()))throw new IllegalArgumentException("앱에서 공유한 이미지나 파일 선택기를 이용해 주세요.");
@@ -135,7 +202,7 @@ public class ShareReceiveActivity extends FormActivity {
                 BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeFile(temporary.getPath(),bounds);
                 if(bounds.outWidth<1||bounds.outHeight<1)throw new IOException("지원하는 이미지 파일이 아니에요. PNG 또는 JPG로 다시 공유해 주세요.");
                 if(!temporary.renameTo(target))throw new IOException("이미지를 저장하지 못했어요.");
-                SharedSource latest=repo.find(id);String previous=latest.imageFile;latest.imageFile=target.getName();latest.error="";
+                SharedSource latest=repo.find(id);String previous=latest.imageFile;latest.imageFile=target.getName();latest.error="";latest.analysis=null;
                 latest.status=latest.placeId.isEmpty()?"확인 필요":"직접 확인 완료";repo.save(latest);
                 if(!previous.isEmpty())new File(dir,previous).delete();
             }catch(Exception e){
