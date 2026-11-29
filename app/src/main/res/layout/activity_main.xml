@@ -11,7 +11,7 @@
             <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
                 android:fontFamily="@font/bagel_fat_one" app:fontFamily="@font/bagel_fat_one"
                 android:includeFontPadding="false" android:text="모아밥" android:textColor="@color/blue_600" android:textSize="22sp" />
-            <ImageButton android:id="@+id/main_menu" android:layout_width="48dp" android:layout_height="48dp"
+            <ImageButton android:id="@+id/main_menu" android:visibility="gone" android:layout_width="48dp" android:layout_height="48dp"
                 android:background="?attr/selectableItemBackgroundBorderless" android:contentDescription="@string/open_menu"
                 android:src="@drawable/ic_user" app:tint="@color/gray_900" />
         </LinearLayout>
