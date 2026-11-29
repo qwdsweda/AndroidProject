@@ -42,8 +42,18 @@ class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.Holder> {
         Context context = holder.itemView.getContext();
         holder.name.setText(place.displayName());
         holder.region.setText(place.address);
-        holder.meta.setText(place.category + "  ·  " + statusText(context, place));
         holder.source.setText(context.getString(R.string.source_format, place.source));
+        // 시안 V6Archive: 업종 · 지역 (· 위치 없음), 오른쪽에 상태 (가고 싶은 곳 파랑 / 다녀온 곳 회색)
+        String area = com.example.androidproject.common.Ui.shortArea(place.address, place.region);
+        holder.meta.setText(place.category + (area.isEmpty() ? "" : " · " + area) + (place.hasCoordinates() ? "" : " · 위치 없음"));
+        holder.status.setText(place.visited ? "다녀온 곳" : place.wantToGo ? "가고 싶은 곳" : "");
+        holder.status.setTextColor(context.getColor(place.visited ? R.color.gray_500 : R.color.blue_600));
+        holder.iconBox.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
+                context.getColor(com.example.androidproject.common.Ui.categoryBg(place.category))));
+        holder.icon.setImageResource(com.example.androidproject.common.Ui.categoryIcon(place.category));
+        holder.icon.setImageTintList(android.content.res.ColorStateList.valueOf(
+                context.getColor(com.example.androidproject.common.Ui.categoryFg(place.category))));
+        holder.itemView.setContentDescription(place.displayName() + ", " + holder.meta.getText() + ", " + statusText(context, place));
         holder.itemView.setOnClickListener(v -> onClick.onClick(place));
     }
 
@@ -60,10 +70,15 @@ class PlaceAdapter extends RecyclerView.Adapter<PlaceAdapter.Holder> {
     }
 
     static class Holder extends RecyclerView.ViewHolder {
-        final TextView name, region, meta, source;
+        final TextView name, region, meta, source, status;
+        final View iconBox;
+        final android.widget.ImageView icon;
 
         Holder(View view) {
             super(view);
+            status = view.findViewById(R.id.place_status);
+            iconBox = view.findViewById(R.id.place_icon_box);
+            icon = view.findViewById(R.id.place_thumb);
             name = view.findViewById(R.id.place_name);
             region = view.findViewById(R.id.place_region);
             meta = view.findViewById(R.id.place_meta);

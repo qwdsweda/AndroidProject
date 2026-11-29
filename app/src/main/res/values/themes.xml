@@ -88,7 +88,7 @@
     <style name="Widget.App.Chip" parent="Widget.Material3.Chip.Filter">
         <item name="chipBackgroundColor">@color/chip_bg</item>
         <item name="android:textColor">@color/chip_text</item>
-        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipStrokeWidth">1.5dp</item>
         <item name="chipStrokeColor">@color/chip_stroke</item>
         <item name="chipCornerRadius">999dp</item>
         <item name="chipMinHeight">36dp</item>
