@@ -375,12 +375,14 @@ public class ShareReceiveActivity extends FormActivity {
         int count=items==null?0:items.length();
         h1(count>0?"어느 지점인가요?":"어떤 장소를 찾을까요?").setId(R.id.source_status);
         sub(count>1?"이름이 같은 장소가 "+count+"곳 있어요":count==1?"이 장소가 아니라면 다시 찾아봐요":"장소 이름이나 주소로 찾아봐요");
+        staleOnSearch.clear();
         searchRow(s);
         if(count>0){
             if(chosen>=count)chosen=0;
             for(int i=0;i<count;i++){
                 JSONObject item=items.optJSONObject(i);final int index=i;
-                add(choice(item.optString("name"),item.optString("address")+categorySuffix(item.optString("category")),i==chosen,v->{chosen=index;render();}),i==0?18:10);
+                View c=choice(item.optString("name"),item.optString("address")+categorySuffix(item.optString("category")),i==chosen,v->{chosen=index;render();});
+                add(c,i==0?18:10);staleOnSearch.add(c);
             }
         }
         previousLink(s);
@@ -397,8 +399,11 @@ public class ShareReceiveActivity extends FormActivity {
                 saveFound(s,item,item.optString("name"),item.optString("address"),PlaceSearchResult.archiveCategory(item.optString("category")),null);
             });
             ((LinearLayout.LayoutParams)save.getLayoutParams()).topMargin=dp(20);
+            staleOnSearch.add(save);
         }
     }
+    /** 다시 검색하면 숨길 예전 후보 줄·저장 버튼 (새 결과만 보이게) */
+    private final java.util.List<View> staleOnSearch=new java.util.ArrayList<>();
 
     /** 글에 장소가 여러 개 나온 경우: 하나를 고르면 그 장소로 다시 찾는다 */
     private void renderMentions(SharedSource s,JSONArray mentions){
@@ -495,6 +500,7 @@ public class ShareReceiveActivity extends FormActivity {
     /** 검색창 아래에 지도 검색 결과를 바로 보여 주고, 고르면 보관함에 저장 + 이 자료와 연결 */
     private void inlineSearch(SharedSource s,String text,LinearLayout results){
         int generation=++searchGeneration;
+        for(View old:staleOnSearch)old.setVisibility(View.GONE);
         results.removeAllViews();
         com.example.androidproject.common.Skeleton.show(results,3);
         new Thread(()->{
