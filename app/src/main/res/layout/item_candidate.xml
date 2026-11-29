@@ -1,39 +1,43 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 후보 카드 (v5, 루티 일정 카드 결): 이름 + 오른쪽 순위·표, 아래 지역·추가한 사람, 맨 아래 업종 칩·투표 정보·나도 갈래요.
-     1위는 흰 바탕 + 파란 테두리, 나머지는 연회색 (CandidateCardStyle). id는 RoomActivity·SharedRoomActivity가 그대로 쓴다. -->
+<!-- 후보 한 줄 (시안 V7): 업종 아이콘 · 이름(+1위 배지) · 고른 친구 얼굴 + 업종·추가한 사람 · 오른쪽 '갈래요 N'.
+     id는 RoomActivity·SharedRoomActivity가 그대로 쓴다. 모양 바꾸기는 CandidateCardStyle. -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/cand_card" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:layout_marginTop="10dp" android:clickable="true" android:focusable="true"
-    app:cardBackgroundColor="@color/card_soft" app:cardCornerRadius="14dp" app:cardElevation="0dp" app:contentPadding="16dp" app:strokeWidth="0dp">
+    android:clickable="true" android:focusable="true"
+    app:cardBackgroundColor="@color/white" app:cardCornerRadius="0dp" app:cardElevation="0dp" app:contentPadding="0dp" app:strokeWidth="0dp">
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
-            <FrameLayout android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone">
-                <ImageView android:id="@+id/cand_icon" android:layout_width="0dp" android:layout_height="0dp" android:importantForAccessibility="no" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical"
+            android:minHeight="72dp" android:paddingTop="12dp" android:paddingBottom="12dp">
+            <FrameLayout android:id="@+id/cand_icon_box" android:layout_width="40dp" android:layout_height="40dp" android:background="@drawable/bg_card_soft_14">
+                <ImageView android:id="@+id/cand_icon" android:layout_width="20dp" android:layout_height="20dp" android:layout_gravity="center" android:importantForAccessibility="no" />
             </FrameLayout>
-            <TextView android:id="@+id/cand_name" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
-                android:maxLines="1" android:ellipsize="end" android:letterSpacing="-0.02" android:textColor="@color/gray_900" android:textSize="16sp" android:textStyle="bold" />
-            <TextView android:id="@+id/cand_rank" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
-                android:textSize="13sp" android:textStyle="bold" android:textColor="@color/text_faint" />
-        </LinearLayout>
-        <TextView android:id="@+id/cand_meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp"
-            android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/text_faint" />
-        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center_vertical">
-            <TextView android:id="@+id/cand_category" android:layout_width="wrap_content" android:layout_height="26dp"
-                android:background="@drawable/bg_chip_tint" android:gravity="center" android:paddingHorizontal="10dp"
-                android:textColor="@color/blue_600" android:textSize="12sp" android:textStyle="bold" />
-            <LinearLayout android:id="@+id/cand_voters" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="8dp"
-                android:orientation="horizontal" android:visibility="gone" />
-            <TextView android:id="@+id/cand_who" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginStart="8dp"
-                android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/text_faint" />
-            <LinearLayout android:id="@+id/cand_check" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="88dp"
-                android:paddingStart="10dp" android:paddingEnd="14dp" android:layout_marginStart="8dp"
-                android:gravity="center" android:orientation="horizontal" android:background="@drawable/bg_vote_pill"
-                android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
-                <ImageView android:id="@+id/cand_check_icon" android:layout_width="18dp" android:layout_height="18dp"
-                    android:importantForAccessibility="no" android:padding="2dp" android:src="@drawable/ic_check" app:tint="@color/text_faint" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp"
+                android:layout_marginEnd="10dp" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                    <TextView android:id="@+id/cand_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_weight="0"
+                        android:maxLines="1" android:ellipsize="end" android:letterSpacing="-0.02" android:textColor="@color/gray_900" android:textSize="15sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/cand_rank" android:layout_width="wrap_content" android:layout_height="18dp" android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_rank_badge" android:gravity="center" android:paddingStart="6dp" android:paddingEnd="6dp"
+                        android:textColor="@color/white" android:textSize="10sp" android:textStyle="bold" android:visibility="gone" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical">
+                    <LinearLayout android:id="@+id/cand_voters" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp" android:orientation="horizontal" />
+                    <TextView android:id="@+id/cand_meta" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                        android:maxLines="1" android:ellipsize="end" android:textSize="12sp" android:textColor="@color/gray_500" />
+                </LinearLayout>
+                <TextView android:id="@+id/cand_category" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+                <TextView android:id="@+id/cand_who" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/cand_check" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="76dp"
+                android:paddingStart="12dp" android:paddingEnd="12dp" android:gravity="center" android:orientation="horizontal"
+                android:background="@drawable/bg_vote_off" android:foreground="?attr/selectableItemBackground" android:clickable="true" android:focusable="true">
+                <ImageView android:id="@+id/cand_check_icon" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone"
+                    android:importantForAccessibility="no" android:src="@drawable/ic_check" />
                 <TextView android:id="@+id/cand_vote_label" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp" android:text="나도 갈래요" android:textStyle="bold" android:textSize="13sp" android:textColor="@color/gray_900" />
+                    android:text="갈래요" android:textStyle="bold" android:textSize="13sp" android:textColor="@color/gray_700" />
             </LinearLayout>
         </LinearLayout>
+        <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/gray_100" />
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

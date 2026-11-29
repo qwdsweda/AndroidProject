@@ -108,8 +108,7 @@ public class RoomActivity extends AppCompatActivity {
             actions.setVisibility(tab == 3 || keyboardVisible ? View.GONE : View.VISIBLE);
             // 작은 화면에서 긴 방 이름과 여러 줄 입력도 전송 버튼을 밀어내지 않게 헤더를 접는다.
             findViewById(R.id.room_summary).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
-            findViewById(R.id.room_invite_text).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
-            findViewById(R.id.room_meta_row).setVisibility(keyboardVisible ? View.GONE : View.VISIBLE);
+            // 초대 코드·멤버 줄은 v7에서 숨김 (친구 초대 버튼·날짜 줄의 인원으로 대신)
             findViewById(R.id.room_compact_title).setVisibility(keyboardVisible ? View.VISIBLE : View.GONE);
             return insets;
         });
@@ -121,6 +120,11 @@ public class RoomActivity extends AppCompatActivity {
         for (int i = 0; i < tabs.length; i++) { final int t = i; tabs[i].setOnClickListener(v -> selectTab(t)); }
         tabs[0].setOnClickListener(v -> selectTab(candidateMap?1:0));
         findViewById(R.id.room_view_list).setOnClickListener(v -> selectTab(0));
+        // v7: '장소' 탭은 늘 후보부터, 토글 '코스'는 일정, 지도 '크게'는 큰 후보 지도
+        tabs[0].setOnClickListener(v -> selectTab(0));
+        findViewById(R.id.tab_map).setOnClickListener(v -> selectTab(2));
+        findViewById(R.id.map_expand).setOnClickListener(v -> selectTab(1));
+        findViewById(R.id.room_sub).setOnClickListener(v -> showMembers());
 
         filterGroup = findViewById(R.id.room_filter);
         candidateList = findViewById(R.id.room_candidates);
@@ -257,7 +261,11 @@ public class RoomActivity extends AppCompatActivity {
             primaryBtn.setOnClickListener(v -> {if(hasCourse)selectTab(2);else finishVote();});
             if (t == 0) renderCandidates(); else renderMap();
         }
-        sub.setText(room.date);
+        sub.setText(room.date + " · " + room.members.size() + "명");
+        sub.setContentDescription(room.date + ", 참여자 " + room.members.size() + "명, 눌러서 보기");
+        RoomSections.messageDot(this, "local:" + room.code, room.messages.size(), t == 3);
+        // 후보 보기일 때 위쪽 고정 지도에는 후보 핀 (코스 보기는 renderCourse 가 번호 핀으로 바꾼다)
+        if (t == 0) courseMap.showPins(mapPins(room.ranked()), false, selectedPin);
     }
 
     private void renderMessages() {
@@ -489,15 +497,10 @@ public class RoomActivity extends AppCompatActivity {
     private void confirmCourse() {
         if (room.course.isEmpty()) { snack("코스에 넣은 장소가 없어요"); return; }
         RoomStore.get().confirm(room);
-        StringBuilder sb = new StringBuilder();
-        int i = 1;
-        for (RoomStore.Candidate c : room.courseCandidates())
-            sb.append(i++).append(". ").append(c.time.isEmpty() ? "" : c.time + "  ").append(c.name).append('\n');
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("우리의 코스가 정해졌어요!")
-                .setMessage(room.date + "\n\n" + sb.toString().trim())
-                .setPositiveButton("확인", null).show();
+        List<String[]> stops = new ArrayList<>();
+        for (RoomStore.Candidate c : room.courseCandidates()) stops.add(new String[]{c.time, c.name});
         render();
+        CourseDoneSheet.show(this, room.name, room.date, stops);
     }
 
     private void editTime(RoomStore.Candidate c) {
@@ -507,6 +510,12 @@ public class RoomActivity extends AppCompatActivity {
             String next = String.format(Locale.KOREA, "%02d:%02d", hh, mm);
             if (next.equals(c.time)) return;
             c.time = next;
+            // 시간을 바꾸면 코스 순서도 시간순으로 맞춘다 (시간 없는 곳은 뒤로, 서로는 원래 순서)
+            java.util.Collections.sort(room.course, (a, b) -> {
+                RoomStore.Candidate x = room.candidate(a), y = room.candidate(b);
+                String tx = x == null || x.time.isEmpty() ? "99:99" : x.time, ty = y == null || y.time.isEmpty() ? "99:99" : y.time;
+                return tx.compareTo(ty);
+            });
             courseEdited();
         });
     }
@@ -580,7 +589,8 @@ public class RoomActivity extends AppCompatActivity {
             h.rank.setText(revote ? "재투표 · "+shownVoters.size()+"표" : rankLabel(c, ranked));
             h.name.setText(c.name);
             h.category.setText(c.category);
-            h.meta.setText((c.address.isEmpty()?c.area:c.address)+" · "+(c.addedBy.equals("나")?"내가 추가":c.addedBy+"님이 추가"));
+            // 시안 V7: 업종 · 추가한 사람 (위치가 없으면 표시)
+            h.meta.setText(c.category+" · "+(c.addedBy.equals("나")?"내가 추가":c.addedBy+"님이 추가")+(hasLocation(c)?"":" · 위치 없음"));
             h.who.setText(mine?"내가 투표했어요":shownVoters.isEmpty()?"":shownVoters.size()+"명이 갈래요");
             List<String> voters = new ArrayList<>(shownVoters);
             Ui.fillStack(h.voters, voters, 20, 3);

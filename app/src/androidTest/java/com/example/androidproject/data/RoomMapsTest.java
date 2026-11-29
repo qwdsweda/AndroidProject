@@ -206,7 +206,7 @@ public class RoomMapsTest {
             assertEquals(2L,(long)main(()->restored.getSupportFragmentManager().getFragments().stream().filter(f->f instanceof MapFragment).count()));
             inst.runOnMainSync(()->restored.findViewById(R.id.tab_course).performClick());
             ready(restored,R.id.course_map);
-            inst.runOnMainSync(()->restored.findViewById(R.id.tab_map).performClick());
+            inst.runOnMainSync(()->restored.findViewById(R.id.map_expand).performClick());
             assertTrue(main(()->at(restoredMap,userTarget)));
         }finally{inst.removeMonitor(monitor);}
     }
@@ -227,7 +227,7 @@ public class RoomMapsTest {
             SharedRoomActivity activity=(SharedRoomActivity)inst.startActivitySync(new Intent(context,SharedRoomActivity.class)
                     .putExtra("room_id",snapshot.getString("id")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             activities.add(activity);
-            inst.runOnMainSync(()->activity.findViewById(R.id.tab_map).performClick());
+            inst.runOnMainSync(()->activity.findViewById(R.id.map_expand).performClick());
             NaverMap map=ready(activity,R.id.room_map);
             await("Server candidates must become real markers",()->marker(map,b)!=null);
             main(()->marker(map,b).performClick());

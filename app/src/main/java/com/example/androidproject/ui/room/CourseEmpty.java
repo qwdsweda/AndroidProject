@@ -8,7 +8,7 @@ import com.example.androidproject.R;
 final class CourseEmpty {
     private CourseEmpty() {}
     static void show(Activity a, boolean empty, Runnable goCandidates) {
-        int[] full = {R.id.course_map, R.id.course_map_status, R.id.course_hint, R.id.course_list};
+        int[] full = {R.id.place_map_box, R.id.course_hint, R.id.course_list};
         for (int id : full) { View v = a.findViewById(id); if (v != null) v.setVisibility(empty ? View.GONE : View.VISIBLE); }
         View box = a.findViewById(R.id.course_empty);
         if (box == null) return;

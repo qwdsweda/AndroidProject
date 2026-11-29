@@ -227,4 +227,16 @@
     <style name="Theme.App.Starting" parent="Theme.App">
         <item name="android:windowBackground">@drawable/splash_window</item>
     </style>
+    <!-- 약속방 장소 탭의 후보/코스 토글 한 칸 (선택은 RoomSections) -->
+    <style name="RoomSegment">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">32dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
 </resources>

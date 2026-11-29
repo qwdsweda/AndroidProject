@@ -62,8 +62,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
             androidx.core.graphics.Insets p=insets.getInsets(WindowInsetsCompat.Type.systemBars()|WindowInsetsCompat.Type.ime());
             v.setPadding(p.left,p.top,p.right,p.bottom);
             boolean ime=insets.isVisible(WindowInsetsCompat.Type.ime());
-            visible(R.id.room_summary,!ime);visible(R.id.room_invite_text,!ime);
-            visible(R.id.room_meta_row,!ime);visible(R.id.room_compact_title,ime);
+            visible(R.id.room_summary,!ime);
+            visible(R.id.room_meta_row,!ime && offline);visible(R.id.room_compact_title,ime);
             return insets;
         });
         messages=rows(R.id.room_messages,chat);rows(R.id.room_candidates,candidates);rows(R.id.course_list,course);
@@ -85,11 +85,18 @@ public final class SharedRoomActivity extends AppCompatActivity {
         for(int i=0;i<tabs.length;i++){final int target=i;findViewById(tabs[i]).setOnClickListener(v->selectTab(target));}
         findViewById(R.id.tab_candidates).setOnClickListener(v->selectTab(candidateMap?1:0));
         findViewById(R.id.room_view_list).setOnClickListener(v->selectTab(0));
+        // v7: '장소' 탭은 늘 후보부터, 토글 '코스'는 일정, 지도 '크게'는 큰 후보 지도, 날짜 줄을 누르면 참여자
+        findViewById(R.id.tab_candidates).setOnClickListener(v->selectTab(0));
+        findViewById(R.id.tab_map).setOnClickListener(v->selectTab(2));
+        findViewById(R.id.map_expand).setOnClickListener(v->selectTab(1));
+        findViewById(R.id.room_sub).setOnClickListener(v->findViewById(R.id.room_member_button).performClick());
         findViewById(R.id.action_secondary).setOnClickListener(v->{if(room==null)return;
             if(tab==2)selectTab(candidateMap?1:0);else addPlace();});
         findViewById(R.id.action_primary).setOnClickListener(v->{if(room==null)return;
             if(tab!=2 && array("course").length()>0){tab=2;render();return;}
-            write("POST",tab==2?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();});});
+            boolean confirming=tab==2;
+            write("POST",confirming?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();
+                if(confirming)showDone();});});
         findViewById(R.id.map_card).setOnClickListener(v->{JSONObject c=findCandidate(selected);if(c!=null)options(c);});
         findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
         if(saved!=null) {tab=saved.getInt("tab",0);candidateMap=saved.getBoolean("candidate_map",tab==1);
@@ -169,11 +176,14 @@ public final class SharedRoomActivity extends AppCompatActivity {
         visible(R.id.room_composer,tab==3 && open);visible(R.id.room_actions,tab!=3 && room!=null && open);
         visible(R.id.room_filter,false);
         label(R.id.room_invite_text,offline?"연결이 끊겼어요 · 눌러서 다시 연결":room==null?"방을 불러오는 중…":"초대 코드 "+room.optString("code"));
+        // 초대 코드 줄은 연결이 끊겼을 때만 (다시 연결 버튼 역할)
+        visible(R.id.room_meta_row,offline);
         findViewById(R.id.room_message_send).setEnabled(room!=null && !offline);
         if(room==null){label(R.id.room_title,"공유 약속방");return;}
         label(R.id.room_title,room.optString("name")); label(R.id.room_compact_title,room.optString("name"));
-        label(R.id.room_sub,RoomStore.formatAppointment(room.optLong("appointmentAtMillis"))+" · "+room.optString("status"));
-        List<String> members=names();label(R.id.room_member_count,members.size()+"명 참여");Ui.fillStack(findViewById(R.id.room_members),members,22,3);
+        List<String> members=names();
+        label(R.id.room_sub,RoomStore.formatAppointment(room.optLong("appointmentAtMillis"))+" · "+members.size()+"명");
+        RoomSections.messageDot(this,"team:"+path,array("messages").length(),tab==3);label(R.id.room_member_count,members.size()+"명 참여");Ui.fillStack(findViewById(R.id.room_members),members,22,3);
         visible(R.id.room_messages_empty,array("messages").length()==0);visible(R.id.room_empty,array("candidates").length()==0);
         label(R.id.action_secondary,tab==2?"후보 보기":"장소 추가");
         boolean confirmed="확정".equals(room.optString("status"));
@@ -196,11 +206,20 @@ public final class SharedRoomActivity extends AppCompatActivity {
         map.showPins(pins,false,selected);
         for(int i=0;i<array("course").length();i++)for(MapPin p:pins)
             if(p.id.equals(array("course").optJSONObject(i).optString("candidateId")))route.add(p);
-        courseMap.showPins(route,true,selectedCourse);
+        // 위쪽 고정 지도: 후보 보기면 후보 핀, 코스 보기면 번호 핀
+        if(tab==0)courseMap.showPins(pins,false,selected);else courseMap.showPins(route,true,selectedCourse);
         JSONObject pin=findCandidate(selected);visible(R.id.map_card,pin!=null);
         if(pin!=null){label(R.id.map_card_name,pin.optString("name"));label(R.id.map_card_meta,pin.optString("address")
                 +(new MapPin(selected,pin.optDouble("latitude",Double.NaN),pin.optDouble("longitude",Double.NaN),true,"",pin).hasLocation()?"":" · 위치 미등록"));label(R.id.map_card_rank,votes(pin).length()+"표");}
         chat.notifyDataSetChanged();candidates.notifyDataSetChanged();course.notifyDataSetChanged();
+    }
+    /** 확정 직후 시트: 서버 코스(candidateId·time)를 이름으로 바꿔 보여 준다 */
+    private void showDone(){
+        List<String[]> stops=new ArrayList<>();
+        JSONArray course=array("course");
+        for(int i=0;i<course.length();i++){JSONObject s=course.optJSONObject(i);JSONObject c=findCandidate(s.optString("candidateId"));
+            if(c!=null)stops.add(new String[]{s.optString("time"),c.optString("name")});}
+        CourseDoneSheet.show(this,room.optString("name"),RoomStore.formatAppointment(room.optLong("appointmentAtMillis")),stops);
     }
     private void addPlace(){
         try {
@@ -266,8 +285,9 @@ public final class SharedRoomActivity extends AppCompatActivity {
         ((android.widget.ImageView)item.findViewById(R.id.cand_icon)).setImageResource(Ui.categoryIcon(c.optString("category")));
         ((TextView)item.findViewById(R.id.cand_category)).setText(c.optString("category"));
         ((TextView)item.findViewById(R.id.cand_name)).setText(c.optString("name"));
-        ((TextView)item.findViewById(R.id.cand_meta)).setText((c.optString("address").isEmpty()?c.optString("region"):c.optString("address"))
-                +(c.optString("addedBy").isEmpty()?"":" · "+c.optString("addedBy")+"님이 추가"));
+        boolean located=!Double.isNaN(c.optDouble("latitude",Double.NaN));
+        ((TextView)item.findViewById(R.id.cand_meta)).setText(c.optString("category")
+                +(c.optString("addedBy").isEmpty()?"":" · "+c.optString("addedBy")+"님이 추가")+(located?"":" · 위치 없음"));
         int rank=1,same=0;
         JSONArray candidates=array("candidates");
         for(int i=0;i<candidates.length();i++) {
