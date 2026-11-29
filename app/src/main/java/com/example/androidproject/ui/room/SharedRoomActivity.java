@@ -47,7 +47,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     private JSONObject room;
     private RoomApi api;
     private String path, selected="", selectedCourse="";
-    private boolean active, reading, offline, previewReady;
+    private boolean active, reading, offline, previewReady, refreshingAction;
     private EditText input;
     private RecyclerView messages;
     private SavedPlacesMap map, courseMap;
@@ -96,9 +96,8 @@ public final class SharedRoomActivity extends AppCompatActivity {
             if(tab==2)selectTab(candidateMap?1:0);else addPlace();});
         findViewById(R.id.action_primary).setOnClickListener(v->{if(room==null)return;
             if(tab!=2 && array("course").length()>0){tab=2;render();return;}
-            boolean confirming=tab==2;
-            write("POST",confirming?"/confirm":"/draft",body("version",room.optInt("version")),()->{tab=room.optJSONObject("revote").length()>0?0:2;render();
-                if(confirming)showDone();});});
+            if (!busy()) finishVotingOrCourse(tab == 2, room, true);
+        });
         findViewById(R.id.map_card).setOnClickListener(v->{JSONObject c=findCandidate(selected);if(c!=null)options(c);});
         findViewById(R.id.room_invite_text).setOnClickListener(v->{if(offline)fetch();});
         if(saved!=null) {tab=saved.getInt("tab",0);candidateMap=saved.getBoolean("candidate_map",tab==1);
@@ -121,7 +120,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
     private void schedule(){clock.removeCallbacksAndMessages(null);if(active)clock.postDelayed(this::fetch,offline?8000:3500);}
     private void fetch(){
         if(!active || reading)return;
-        if(edits.writing()){schedule();return;}
+        if(busy()){schedule();return;}
         reading=true;
         if(room==null)loader.show(this,"약속방을 여는 중이에요");
         api.request("GET",path,null,null,TeamCalls.callback(data->{
@@ -145,10 +144,79 @@ public final class SharedRoomActivity extends AppCompatActivity {
         room=data;render();
     }
     private void write(String method,String suffix,JSONObject data,Runnable success){
-        if(edits.writing() || room==null)return;
+        if(busy() || room==null)return;
         edits.write(api,method,path+suffix,data,r->{offline=false;apply(r); if(success!=null)success.run();schedule();},
             e->{notice(TeamCalls.message(e));render();fetch();});
     }
+    private boolean busy() {
+        return refreshingAction || edits.writing();
+    }
+
+    private void finishVotingOrCourse(boolean confirming, JSONObject displayed, boolean allowRetry) {
+        String suffix = confirming ? "/confirm" : "/draft";
+        edits.write(api, "POST", path + suffix, body("version", displayed.optInt("version")), updated -> {
+            offline = false;
+            apply(updated);
+            tab = room.optJSONObject("revote").length() > 0 ? 0 : 2;
+            render();
+            if (active && confirming) showDone();
+            schedule();
+        }, error -> {
+            if (active && allowRetry && error instanceof RoomApi.ApiException
+                    && "VERSION_CONFLICT".equals(((RoomApi.ApiException) error).code)) {
+                refreshForAction(confirming, displayed);
+                return;
+            }
+            notice(TeamCalls.message(error));
+            render();
+            fetch();
+        });
+        findViewById(R.id.action_primary).setEnabled(false);
+    }
+
+    private void refreshForAction(boolean confirming, JSONObject displayed) {
+        refreshingAction = true;
+        api.request("GET", path, null, null, TeamCalls.callback(latest -> {
+            refreshingAction = false;
+            offline = false;
+            apply(latest);
+            if (!active) return;
+            if (owner() && sameDecision(displayed, room, confirming)) {
+                finishVotingOrCourse(confirming, room, false);
+            } else {
+                if (array("course").length() > 0) selectTab(2);
+                notice(confirming ? "현재 코스와 약속 상태를 다시 확인해 주세요." : "투표 상태가 바뀌었어요. 최신 결과를 확인해 주세요.");
+                schedule();
+            }
+        }, error -> {
+            refreshingAction = false;
+            notice(TeamCalls.message(error));
+            render();
+            fetch();
+        }));
+    }
+
+    // Chat and newly cast votes may arrive while the owner is closing the current round.
+    // A different round, candidate list, appointment, or itinerary requires a new decision.
+    private static boolean sameDecision(JSONObject before, JSONObject after, boolean confirming) {
+        String status = after.optString("status");
+        if ("취소".equals(status) || "확정".equals(status)
+                || before.optInt("round") != after.optInt("round")
+                || before.optLong("appointmentAtMillis") != after.optLong("appointmentAtMillis")) return false;
+        JSONArray stops = after.optJSONArray("course");
+        if (stops == null || (confirming ? stops.length() == 0 || after.optJSONObject("revote").length() > 0 : stops.length() > 0)) return false;
+        String key = confirming ? "course" : "candidates";
+        JSONArray oldItems = before.optJSONArray(key), items = after.optJSONArray(key);
+        if (oldItems == null || items == null || oldItems.length() != items.length()) return false;
+        String id = confirming ? "candidateId" : "id";
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject oldItem = oldItems.optJSONObject(i), item = items.optJSONObject(i);
+            if (!oldItem.optString(id).equals(item.optString(id))
+                    || (confirming && !oldItem.optString("time").equals(item.optString("time")))) return false;
+        }
+        return true;
+    }
+
     private void sendMessage(){
         String draft=input.getText().toString();if(RoomStore.trimWhitespace(draft).isEmpty())return;
         write("POST","/messages",body("text",draft),()->{
@@ -214,7 +282,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
         boolean confirmed="확정".equals(room.optString("status"));
         boolean hasCourse=array("course").length()>0;
         label(R.id.action_primary,tab==2?(confirmed?"확정 완료":"코스 확정"):hasCourse?"일정 확인":"투표 완료");
-        findViewById(R.id.action_primary).setEnabled(!offline && (tab!=2 && hasCourse || owner() &&
+        findViewById(R.id.action_primary).setEnabled(!offline && !busy() && (tab!=2 && hasCourse || owner() &&
                 (tab==2?hasCourse && !confirmed:array("candidates").length()>0)));
         findViewById(R.id.action_secondary).setEnabled(!offline);
         visible(R.id.action_primary,!(tab==2 && !hasCourse));
@@ -251,7 +319,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
         try {
             List<Place> places=new PlaceRepository(this).getMyPlaces();
             ArchiveCandidatePicker.show(this,places,this::alreadyCandidate,(chosen,completion)->{
-                if(offline || edits.writing()) {
+                if(offline || busy()) {
                     completion.finish(Collections.emptyList(),offline?"연결을 확인한 뒤 다시 추가해 주세요.":"다른 작업을 저장 중이에요. 잠시 후 다시 시도해 주세요.");
                     return;
                 }
@@ -328,7 +396,7 @@ public final class SharedRoomActivity extends AppCompatActivity {
         JSONArray members=array("members");
         for(int i=0;i<members.length();i++)if(contains(voters,members.optJSONObject(i).optString("id")))people.add(members.optJSONObject(i).optString("nickname"));
         Ui.fillStack(item.findViewById(R.id.cand_voters),people,20,3);
-        CandidateCardStyle.apply(this,item,mine,eligible && !offline && !edits.writing());
+        CandidateCardStyle.apply(this,item,mine,eligible && !offline && !busy());
         View button=item.findViewById(R.id.cand_check);
         button.setContentDescription(c.optString("name")+(mine?" 투표 취소":"에 투표"));
         button.setOnClickListener(v->{

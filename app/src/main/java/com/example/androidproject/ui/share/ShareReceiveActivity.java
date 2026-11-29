@@ -104,6 +104,7 @@ public class ShareReceiveActivity extends FormActivity {
             JSONObject a=s.analysis;
             JSONArray items=a==null?null:a.optJSONArray("items");
             JSONArray mentions=a==null?null:a.optJSONArray("mentions");
+            if("분석 실패".equals(s.status) && a!=null){renderNotFound(s,a);deleteLink(s);return;}
             if(pickingOther){renderChoose(s,items);deleteLink(s);return;}
             if(a!=null&&"choose_mention".equals(a.optString("state"))&&mentions!=null&&mentions.length()>0){renderMentions(s,mentions);deleteLink(s);return;}
             if(items!=null&&items.length()>1){renderChoose(s,items);deleteLink(s);return;}
@@ -372,8 +373,8 @@ public class ShareReceiveActivity extends FormActivity {
     // ---------- 여러 곳 중 고르기 ----------
     private void renderChoose(SharedSource s,JSONArray items){
         int count=items==null?0:items.length();
-        h1(count>0?"어느 지점인가요?":"어떤 장소를 찾을까요?").setId(R.id.source_status);
-        sub(count>1?"이름이 같은 장소가 "+count+"곳 있어요":count==1?"이 장소가 아니라면 다시 찾아봐요":"장소 이름이나 주소로 찾아봐요");
+        h1(count>0?"찾는 장소가 있나요?":"어떤 장소를 찾을까요?").setId(R.id.source_status);
+        sub(count>1?"검색된 "+count+"곳의 상호와 주소를 확인해 주세요":count==1?"이 장소가 아니라면 다시 찾아봐요":"장소 이름이나 주소로 찾아봐요");
         searchRow(s);
         if(count>0){
             if(chosen>=count)chosen=0;
@@ -417,8 +418,10 @@ public class ShareReceiveActivity extends FormActivity {
         h1("장소를 못 찾았어요").setId(R.id.source_status);
         String why;
         if(s.status.equals("저장 실패"))why=s.error.isEmpty()?"캡처를 저장하지 못했어요. 다시 골라 주세요.":s.error;
+        else if(s.status.equals("분석 실패"))why=s.error.isEmpty()?"자동 분석을 마치지 못했어요. 다시 찾아보거나 장소 이름을 입력해 주세요.":s.error;
         else if(a!=null&&a.optBoolean("mapLinkOnly"))why="지도 링크만으로는 장소 이름을 알 수 없어요. 네이버지도에서 ‘공유 → 모아밥’으로 보내면 이름과 주소가 같이 와요.";
-        else if(s.status.equals("분석 실패"))why="지금은 자동으로 찾기 어려워요. 장소 이름으로 찾아보거나 직접 입력해 주세요.";
+        else if(a!=null && a.optBoolean("previewAvailable") && "needs_input".equals(a.optString("state")))
+            why="게시물 미리보기를 읽었지만 일치하는 장소를 찾지 못했어요. 상호나 주소로 다시 찾아보세요.";
         else why="장소 이름이나 주소로 찾아보거나 직접 입력해 주세요.";
         sub(why);
         previousLink(s);

@@ -26,6 +26,25 @@ class IdentificationTest(unittest.TestCase):
         self.assertEqual('needs_input',identify(data,no_search,lambda _:('',''))['state'])
         self.assertEqual('review',identify(dict(data,query='가게 하나'),lambda _:[self.SHOP],no_search)['state'])
 
+    def test_caption_shop_heading_precedes_pinned_address(self):
+        address = '마포구 성미산로17길 3'
+        shop = dict(self.SHOP, name='동명 양과자점', address='서울특별시 ' + address + ' 1층')
+        caption = '연남동 디저트 소개\n\n🧡 동명 양과자점\n📍 ' + address
+        def lookup(term):
+            self.assertEqual('마포구 동명 양과자점', term)
+            return [shop]
+        for ocr in ('', 'etshop'):
+            with self.subTest(ocr=ocr):
+                result = identify(dict(url='https://www.instagram.com/p/abcdef/', ocr=ocr),
+                                  lookup, lambda _: (caption + '\n' + caption, ''))
+                self.assertEqual('matched', result['state'])
+                self.assertEqual([shop], result['items'])
+
+        other = '☕ 다른 카페\n📍 마포구 동교로 15'
+        multi = identify(dict(text=caption + '\n' + other), self.fail)
+        self.assertEqual([dict(name='동명 양과자점', address=address),
+                          dict(name='다른 카페', address='마포구 동교로 15')], multi['mentions'])
+
     def test_public_links_and_next_day(self):
         self.assertEqual('https://www.instagram.com/p/abcdef/',allowed('https://instagram.com/p/abcdef/?utm_source=a'))
         for u in ('http://localhost','https://instagram.com.evil.example/p/abcdef','https://user@instagram.com/p/abcdef','https://www.instagram.com/accounts/login','https://naver.me:443/a'):

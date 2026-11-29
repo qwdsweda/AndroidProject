@@ -12,6 +12,8 @@ URL = re.compile(r'https?://[^\s<>]+')
 ROAD = re.compile(r'([가-힣A-Za-z0-9·.]+(?:대로|로|길)(?:\s*\d+번?길)?\s+\d+(?:-\d+)?)(?!\d)')
 LOT = re.compile(r'([가-힣0-9]+(?:동|리)\s+(?:산\s*)?\d+(?:-\d+)?)(?!\d)')
 LABEL = re.compile(r'^(?:상호(?:명)?|가게(?:명)?|장소(?:명)?|매장(?:명)?|식당명)\s*[:：]\s*(.+)$')
+# A shop heading in a caption footer, immediately followed by a pinned street address.
+SHOP_HEADING = re.compile(r'^\s*[🧡💛💚💙💜🤎🖤🤍🩷🩵🩶♥❤🏠🏪☕🍽]️?\s*(.{1,60})$')
 HANDLE = r'@[a-zA-Z0-9_][a-zA-Z0-9_.]*'
 ACCOUNT_SUFFIX = re.compile(r'(?:[（(]\s*' + HANDLE + r'\s*[)）]|(?:^|\s)' + HANDLE + r')$')
 CAPTION_END = ' \t\r\n"\'“”‘’.,，。!！?？…'
@@ -198,18 +200,25 @@ def identify(data, search=search_naver, get_preview=preview):
     original_lines = evidence.splitlines()
     for i, line in enumerate(original_lines):
         match = re.match(r'^\s*📍\s*(.{1,80})$',line)
-        if not match or ROAD.search(match[1]) or LOT.search(match[1]):
+        if not match:
             continue
-        name = place_name(match[1])
+        if ROAD.search(match[1]) or LOT.search(match[1]):
+            heading = SHOP_HEADING.fullmatch(original_lines[i-1].strip()) if i else None
+            if not heading or ROAD.search(heading[1]) or LOT.search(heading[1]):
+                continue
+            name = place_name(heading[1])
+            address = match[1].rstrip(CAPTION_END).strip(' ()')
+        else:
+            name = place_name(match[1])
+            address = ''
+            for following in original_lines[i+1:i+3]:
+                if ROAD.search(following) or LOT.search(following):
+                    address = following.rstrip(CAPTION_END).strip(' 📍()')[:200]
+                    break
+                if following.lstrip().startswith('📍'):
+                    break
         if not name:
             continue
-        address = ''
-        for following in original_lines[i+1:i+3]:
-            if ROAD.search(following) or LOT.search(following):
-                address = following.rstrip(CAPTION_END).strip(' 📍()')[:200]
-                break
-            if following.lstrip().startswith('📍'):
-                break
         item = dict(name=name, address=address)
         if item not in marked:
             marked.append(item)

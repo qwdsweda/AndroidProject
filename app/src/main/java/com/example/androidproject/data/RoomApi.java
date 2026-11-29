@@ -197,7 +197,6 @@ public final class RoomApi implements AutoCloseable {
                 JSONObject error=result.optJSONObject("error");
                 String code=error==null?"SERVER_ERROR":error.optString("code","SERVER_ERROR");
                 String message=status==401?"사용자 인증이 만료됐어요. 연결 상태를 확인해 주세요.":
-                        status==409?"방 내용이 바뀌었어요. 새로 불러온 뒤 다시 시도해 주세요.":
                         status==403?"이 작업을 할 권한이 없어요.":status==429?"잠시 후 다시 시도해 주세요.":"요청을 처리하지 못했어요. 입력과 연결을 확인해 주세요.";
                 throw new ApiException(status,code,message);
             }
