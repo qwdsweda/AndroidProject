@@ -134,12 +134,25 @@ public final class ShareTextParser {
             String after = clean(line.substring(pin + "📍".length()));
             if (!after.isEmpty() && !ADDRESS.matcher(after).lookingAt()) { g.name = cut(after); break; }
         }
-        if (g.name.isEmpty() && addressLine > 0) {
-            for (int i = addressLine - 1; i >= Math.max(0, addressLine - 4); i--) {
-                String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
-                if (line.length() < 2 || line.length() > 20 || line.startsWith("#") || isAppName(line)) continue;
-                if (NOT_A_NAME.matcher(line).matches() || UI_WORDS.matcher(line).matches()) continue;
-                g.name = cut(line); break;
+        // 카드뉴스는 상호를 따옴표로 감싸는 경우가 많다: 연남 '동명 양과자점'
+        if (g.name.isEmpty()) {
+            for (String line : lines) {
+                Matcher q = QUOTED.matcher(line);
+                if (q.find() && !HANDLE.matcher(q.group(1)).matches() && !ADDRESS.matcher(q.group(1)).find()) { g.name = q.group(1).trim(); break; }
+            }
+        }
+        // 주소 위쪽 → 아래쪽 순서로 가까운 짧은 줄 (OCR은 큰 글씨·작은 글씨 순서를 바꿔 읽기도 한다)
+        if (g.name.isEmpty() && addressLine >= 0) {
+            for (int d = 1; d <= 4 && g.name.isEmpty(); d++) {
+                for (int i : new int[]{addressLine - d, addressLine + d}) {
+                    if (i < 0 || i >= lines.size()) continue;
+                    String line = clean(TAG.matcher(lines.get(i)).replaceFirst(""));
+                    // '연남' '성수' 처럼 동네 이름만 있는 두 글자 줄은 상호로 안 고른다
+                    if (line.replace(" ", "").length() < 3 || line.length() > 20 || line.startsWith("#") || isAppName(line)) continue;
+                    if (NOT_A_NAME.matcher(line).matches() || UI_WORDS.matcher(line).matches()) continue;
+                    if (HANDLE.matcher(line).matches() || ADDRESS.matcher(line).find()) continue;
+                    g.name = cut(line); break;
+                }
             }
         }
         if (!g.address.isEmpty()) {
@@ -165,6 +178,30 @@ public final class ShareTextParser {
         String[] parts = s.split("\\s[|·]\\s");
         return parts[0].trim();
     }
+    /** 계정 이름·워터마크처럼 영문·숫자·밑줄만 있는 줄 (dm_sweetshop, MIMI, blog dm_sweetshop) */
+    private static final Pattern HANDLE = Pattern.compile("^[A-Za-z0-9_.@\\s]+$");
+
+    /** 서버에 보낼 OCR 글: 계정 이름·워터마크 줄을 뺀다 (서버가 맨 위 줄을 상호로 잡아서 엉뚱한 가게가 나오던 문제) */
+    public static String cleanOcr(String ocr) {
+        if (ocr == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String raw : ocr.replace("\r", "").split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || HANDLE.matcher(line).matches()) continue;
+            if (out.length() > 0) out.append('\n');
+            out.append(line);
+        }
+        return out.toString();
+    }
+
+    /** 네이버 업종 '카페,디저트>베이커리' → '베이커리' */
+    public static String shortCategory(String category) {
+        if (category == null) return "";
+        String c = category.trim();
+        int gt = c.lastIndexOf('>');
+        return gt >= 0 ? c.substring(gt + 1).trim() : c;
+    }
+
     private static final Pattern QUOTED = Pattern.compile("['‘’\"“”「『]([^'‘’\"“”」』]{2,30})['‘’\"“”」』]");
     /** 주소 뒤의 '/ 매장은 5월까지 휴무' 같은 꼬리는 자른다 */
     private static String address(String s) {

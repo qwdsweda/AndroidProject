@@ -180,7 +180,7 @@ public class PlaceEditActivity extends FormActivity {
         TextView n=new TextView(this);n.setText(r.name);n.setTextSize(15);n.setTextColor(getColor(R.color.gray_900));
         n.setTypeface(n.getTypeface(),android.graphics.Typeface.BOLD);n.setSingleLine(true);n.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(n);
-        TextView m=new TextView(this);m.setText((r.category.isEmpty()?"":r.category+" · ")+r.address);m.setTextSize(13);
+        TextView m=new TextView(this);m.setText((r.category.isEmpty()?"":com.example.androidproject.data.ShareTextParser.shortCategory(r.category)+" · ")+r.address);m.setTextSize(13);
         m.setTextColor(getColor(R.color.gray_500));m.setMaxLines(2);m.setPadding(0,dp(2),0,0);row.addView(m);
         row.setContentDescription(r.name+", "+m.getText());
         row.setOnClickListener(v->{
