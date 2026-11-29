@@ -71,9 +71,12 @@ public final class SourceAnalysis {
                 }
                 SharedSource latest = repo.find(source.id);
                 if (latest != null && latest.status.equals("분석 중")) {
-                    if(!query.isEmpty() && latest.analysis!=null){
+                    // 콕 집어 검색(query)이면 서버가 미리보기를 다시 안 받아서, 전에 받은 미리보기 글·사진을 그대로 남긴다
+                    // (안 그러면 '미리보기 사진에서 다시 찾기' 버튼이 사라짐)
+                    if(latest.analysis!=null){
                         for(String field : new String[]{"previewText","previewImage","ocrText","mentions"})
-                            if(latest.analysis.has(field))result.put(field,latest.analysis.get(field));
+                            if(latest.analysis.has(field) && result.optString(field).isEmpty() && result.optJSONArray(field)==null)
+                                result.put(field,latest.analysis.get(field));
                     }
                     if(!ocr.isEmpty())result.put("ocrText",limit(ocr,6000));
                     latest.analysis = result;

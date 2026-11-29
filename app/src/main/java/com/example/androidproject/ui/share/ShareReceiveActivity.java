@@ -416,6 +416,7 @@ public class ShareReceiveActivity extends FormActivity {
             }
         }
         previousLink(s);
+        previewRetry(s,s.analysis);
         LinearLayout foot=new LinearLayout(this);foot.setGravity(android.view.Gravity.CENTER_VERTICAL);foot.setPadding(0,dp(6),0,0);
         TextView q=small("찾는 곳이 없나요?",R.color.gray_500);q.setTextSize(14);foot.addView(q,new LinearLayout.LayoutParams(0,-2,1f));
         TextView manual=link("직접 입력하기",R.color.blue_600);bold(manual);
@@ -432,6 +433,14 @@ public class ShareReceiveActivity extends FormActivity {
             staleOnSearch.add(save);
         }
     }
+    /** 인스타 미리보기(카드뉴스 첫 장)를 폰 OCR로 읽어 다시 찾기 */
+    private void previewRetry(SharedSource s,JSONObject a){
+        if(a==null||a.optString("previewImage").isEmpty())return;
+        TextView retry=link("미리보기 사진에서 다시 찾기",R.color.blue_600);bold(retry);retry.setGravity(android.view.Gravity.START);
+        retry.setOnClickListener(v->{try{SourceAnalysis.start(this,s,"","","",true);render();}catch(Exception e){error(e);}});
+        add(retry,14);
+    }
+
     /** 다시 검색하면 숨길 예전 후보 줄·저장 버튼 (새 결과만 보이게) */
     private final java.util.List<View> staleOnSearch=new java.util.ArrayList<>();
 
@@ -459,9 +468,7 @@ public class ShareReceiveActivity extends FormActivity {
         sub(why);
         previousLink(s);
         searchRow(s);
-        if(a!=null&&!a.optString("previewImage").isEmpty())
-            bigButton("미리보기 사진에서 다시 찾기",android.view.View.generateViewId(),false,v->{
-                try{SourceAnalysis.start(this,s,"","","",true);render();}catch(Exception e){error(e);}});
+        previewRetry(s,a);
         if(!s.status.equals("저장 실패")&&(a==null||s.status.equals("분석 실패"))&&(!s.text.trim().isEmpty()||!s.imageFile.isEmpty()))
             bigButton("다시 찾아보기",android.view.View.generateViewId(),false,v->analyze(s,""));
         bigButton(s.imageFile.isEmpty()?"캡처로 찾기":"캡처 다시 고르기",R.id.source_image,false,v->pick.launch(new String[]{"image/*"}));
