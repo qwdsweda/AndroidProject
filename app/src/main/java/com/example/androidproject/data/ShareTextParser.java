@@ -124,7 +124,7 @@ public final class ShareTextParser {
         Guess result = new Guess();
         String previous = "";
         for (String raw : caption.split("\\r?\\n")) {
-            String line = raw.trim();
+            String line = suggestedName(raw.trim());
             if (line.isEmpty()) continue;
             Matcher location = CAPTION_ADDRESS.matcher(line);
             if (location.find()) {
@@ -136,7 +136,7 @@ public final class ShareTextParser {
                     if (!result.address.isEmpty() && !result.address.equals(found)) return new Guess();
                     result.address = found;
                     if (pinnedShop) {
-                        String name = CAPTION_ALIAS.matcher(clean(previous.substring("📍".length()))).replaceFirst("").trim();
+                        String name = suggestedName(CAPTION_ALIAS.matcher(clean(previous.substring("📍".length()))).replaceFirst(""));
                         if (!result.name.isEmpty() && !result.name.equals(name)) return new Guess();
                         result.name = name;
                     }
@@ -222,11 +222,64 @@ public final class ShareTextParser {
         String l = line.replace(" ", "");
         return l.equals("네이버지도") || l.equals("카카오맵") || l.equals("NAVERMap") || l.equals("Instagram") || l.equals("인스타그램") || l.equals("구글지도") || l.equals("Google지도") || l.equals("GoogleMaps");
     }
+    private static final String MONTH = "(?:0?[1-9]|1[0-2])";
+    private static final String DAY = "(?:0?[1-9]|[12][0-9]|3[01])";
+    private static final String MONTH_DAY = MONTH + "\\s*[./-]\\s*" + DAY;
+    private static final String KOREAN_DATE = MONTH + "\\s*월\\s*" + DAY + "\\s*일";
+    private static final String FULL_DATE = "(?:19|20)[0-9]{2}\\s*(?:[./-]\\s*" + MONTH_DAY + "|년\\s*" + KOREAN_DATE + ")";
+    private static final String DATE = "(?:" + FULL_DATE + "|" + KOREAN_DATE + "|" + MONTH_DAY
+            + ")(?:\\s*\\([월화수목금토일](?:요일)?\\))?";
+    private static final String DATE_LABEL = "(?:행사\\s*기간|운영\\s*기간|팝업\\s*기간|기간|일정)\\s*[:：]?\\s*";
+    private static final String SCHEDULE = "(?:(?:" + DATE_LABEL + ")?" + DATE + "\\s*(?:부터|[-~～〜–—])\\s*(?:"
+            + DATE + "|" + DAY + "\\s*일)(?:\\s*까지)?|" + DATE_LABEL + DATE + "|" + DATE + "\\s*까지|" + FULL_DATE + "|" + KOREAN_DATE + ")";
+    private static final Pattern CAPTION_SCHEDULE = Pattern.compile(
+            "(?:^|\\s+|(?=[(（\\[]))[(（\\[]?\\s*" + SCHEDULE + "(?:\\s*[)）\\]])?(?=\\s|$)");
+
+    /** Remove event dates from a suggested name, preserving numbers that can be part of the shop name. */
+    public static String suggestedName(String name) {
+        return CAPTION_SCHEDULE.matcher(name).replaceAll(" ").trim().replaceAll("\\s+", " ");
+    }
+
+    /** Recover dated pins missing from an older preview, including shops ending in 리 misread as addresses. */
+    public static org.json.JSONArray mentionChoices(SharedSource source) throws org.json.JSONException {
+        org.json.JSONObject analysis = source.analysis;
+        if (analysis == null) return null;
+        boolean choosing = "choose_mention".equals(analysis.optString("state"));
+        org.json.JSONArray server = analysis.optJSONArray("mentions");
+        if (!choosing && (!source.searchQuery.isEmpty() || server != null)) return null;
+        org.json.JSONArray choices = new org.json.JSONArray();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        if (choosing && server != null) {
+            for (int i = 0; i < server.length(); i++) {
+                org.json.JSONObject mention = server.optJSONObject(i);
+                if (mention != null) {
+                    choices.put(mention);
+                    names.add(suggestedName(mention.optString("name")));
+                }
+            }
+        }
+        org.json.JSONArray queries = analysis.optJSONArray("queries");
+        String searched = queries == null ? "" : queries.optString(0);
+        String caption = source.text + "\n" + analysis.optString("previewText");
+        for (String raw : caption.split("\n")) {
+            String line = raw.trim();
+            if (!line.startsWith("📍") || choices.length() >= 20) continue;
+            String pinned = line.substring("📍".length()).trim();
+            if (!CAPTION_SCHEDULE.matcher(pinned).find()) continue;
+            String name = suggestedName(pinned);
+            if (name.isEmpty() || name.length() > 100 || CAPTION_ADDRESS.matcher(name).find() || !names.add(name)) continue;
+            if (!choosing && (searched.equals(name) || searched.endsWith(" " + name))) continue;
+            choices.put(new org.json.JSONObject().put("name", name));
+        }
+        return choices.length() == 0 ? null : choices;
+    }
+
     private static String clean(String s) {
         return s.replace("📍", "").replaceAll("^[\\s:·|>\\-]+", "").replaceAll("[\\s|]+$", "").trim();
     }
     /** 상호 뒤의 '· 카페' '| 성수' 같은 꼬리는 자른다 */
     private static String cut(String s) {
+        s = suggestedName(s);
         // 카드뉴스: 연남 '동명 양과자점' → 따옴표 안이 상호
         Matcher q = QUOTED.matcher(s);
         if (q.find() && q.group(1).trim().length() >= 2) return q.group(1).trim();

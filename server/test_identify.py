@@ -3,7 +3,7 @@ from email.message import Message
 from io import BytesIO
 from unittest.mock import patch
 from urllib.error import HTTPError
-from identify import identify, allowed, instagram_image, preview
+from identify import identify, allowed, instagram_image, preview, caption_name
 from visits import due, DAY_MS, KST_OFFSET_MS
 
 class IdentificationTest(unittest.TestCase):
@@ -30,6 +30,27 @@ class IdentificationTest(unittest.TestCase):
         self.assertEqual(['가게 하나','가게 둘'],[m['name'] for m in result['mentions']])
         self.assertEqual('needs_input',identify(data,no_search,lambda _:('',''))['state'])
         self.assertEqual('review',identify(dict(data,query='가게 하나'),lambda _:[self.SHOP],no_search)['state'])
+
+    def test_popup_dates_are_removed_before_place_search(self):
+        caption = '[잠실 롯데백화점]\n📍더베이베이커리 11.27-12.3\n📍123젤라또 11.3~11.16'
+        result = identify({'url': 'https://www.instagram.com/p/DfZVX7jmgyh/'},
+                          self.fail, lambda _: (caption, ''))
+        self.assertEqual(['더베이베이커리', '123젤라또'], [m['name'] for m in result['mentions']])
+        self.assertEqual(caption, result['previewText'])
+        for original, expected in [
+            ('더베이베이커리 11.27-12.3', '더베이베이커리'),
+            ('123젤라또 (11월 3일부터 16일까지)', '123젤라또'),
+            ('팝업 기간: 2026-11-27 ~ 2026-12-03 서울숲 카페', '서울숲 카페'),
+            ('카페 3.14', '카페 3.14'), ('무교로 12-3', '무교로 12-3'),
+        ]:
+            with self.subTest(original=original):
+                self.assertEqual(expected, caption_name(original))
+        searched = []
+        def lookup(term):
+            searched.append(term)
+            return []
+        identify({'text': '📍더베이베이커리 11.27-12.3'}, lookup)
+        self.assertEqual(['더베이베이커리'], searched)
 
     def test_caption_shop_heading_precedes_pinned_address(self):
         address = '마포구 성미산로17길 3'

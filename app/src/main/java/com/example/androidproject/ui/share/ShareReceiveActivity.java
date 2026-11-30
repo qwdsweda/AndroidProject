@@ -104,10 +104,10 @@ public class ShareReceiveActivity extends FormActivity {
             if(s.status.equals("원본 저장 중")||s.status.equals("분석 중")){renderReading(s);return;}
             JSONObject a=s.analysis;
             JSONArray items=a==null?null:a.optJSONArray("items");
-            JSONArray mentions=a==null?null:a.optJSONArray("mentions");
             if("분석 실패".equals(s.status) && a!=null){renderNotFound(s,a);deleteLink(s);return;}
             if(pickingOther){renderChoose(s,items);deleteLink(s);return;}
-            if(a!=null&&"choose_mention".equals(a.optString("state"))&&mentions!=null&&mentions.length()>0){renderMentions(s,mentions);deleteLink(s);return;}
+            JSONArray mentions = ShareTextParser.mentionChoices(s);
+            if(mentions!=null){renderMentions(s,mentions);deleteLink(s);return;}
             if(items!=null&&items.length()>1){renderChoose(s,items);deleteLink(s);return;}
             if(items!=null&&items.length()==1){renderFound(s,items.optJSONObject(0),null);deleteLink(s);return;}
             ShareTextParser.Guess guess=ShareTextParser.parseSource(s.text,a);
@@ -507,14 +507,48 @@ public class ShareReceiveActivity extends FormActivity {
     /** 글에 장소가 여러 개 나온 경우: 하나를 고르면 그 장소로 다시 찾는다 */
     private void renderMentions(SharedSource s,JSONArray mentions){
         h1("어떤 장소를 저장할까요?").setId(R.id.source_status);
-        sub("글에 장소가 여러 개 있어요. 하나만 골라 주세요");
-        for(int i=0;i<mentions.length();i++){
-            JSONObject m=mentions.optJSONObject(i);
-            add(choice(m.optString("name"),m.optString("address"),false,v->{
-                try{SourceAnalysis.start(this,s,m.optString("name"),m.optString("address"),m.optString("region"),false);render();}catch(Exception e){error(e);}
-            }),i==0?20:10);
+        sub("장소를 누르면 검색어를 확인하고 수정할 수 있어요.");
+        for (int i = 0; i < mentions.length(); i++) {
+            JSONObject mention = mentions.optJSONObject(i);
+            if (mention == null) continue;
+            String name = ShareTextParser.suggestedName(mention.optString("name"));
+            add(choice(name.isEmpty() ? "장소 이름 입력" : name, mention.optString("address"), false,
+                    v -> editMention(s, mention, name)), i == 0 ? 20 : 10);
         }
         evidenceLink(s.analysis);
+    }
+
+    private void editMention(SharedSource source, JSONObject mention, String name) {
+        EditText query = new EditText(this);
+        query.setId(R.id.source_query);
+        query.setSingleLine(true);
+        query.setHint("장소 이름이나 주소");
+        query.setText(name);
+        query.setSelection(query.length());
+        query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        FrameLayout field = new FrameLayout(this);
+        field.setPadding(dp(24), dp(8), dp(24), 0);
+        field.addView(query);
+        androidx.appcompat.app.AlertDialog dialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle("장소 검색어 수정").setView(field)
+                .setNegativeButton("취소", null).setPositiveButton("검색하기", null).show();
+        dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String term = query.getText().toString().trim();
+            if (term.isEmpty() || term.length() > 100) {
+                query.setError("검색어를 1~100자로 입력해 주세요.");
+                return;
+            }
+            try {
+                SourceAnalysis.start(this, source, term, mention.optString("address"), mention.optString("region"), false);
+                dialog.dismiss();
+                render();
+            } catch (Exception e) { error(e); }
+        });
+        query.setOnEditorActionListener((v, action, event) -> {
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) return false;
+            dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).performClick();
+            return true;
+        });
     }
 
     // ---------- 못 찾음 ----------
@@ -574,7 +608,16 @@ public class ShareReceiveActivity extends FormActivity {
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);row.addView(icon,new LinearLayout.LayoutParams(dp(18),dp(18)));
         EditText q=new EditText(this);q.setSingleLine(true);q.setBackground(null);q.setTextSize(16);q.setTextColor(getColor(R.color.gray_900));
         q.setHint("장소 이름이나 주소");q.setHintTextColor(getColor(R.color.text_faint));q.setContentDescription("장소 이름이나 주소로 다시 찾기");
-        ShareTextParser.Guess g=ShareTextParser.parseSource(s.text,s.analysis);if(!g.name.isEmpty())q.setText(g.name);
+        String term = s.searchQuery;
+        if (term.isEmpty()) {
+            JSONArray queries = s.analysis == null ? null : s.analysis.optJSONArray("queries");
+            String guess = queries == null ? "" : queries.optString(0);
+            if (guess.isEmpty()) guess = ShareTextParser.parseSource(s.text, s.analysis).name;
+            term = ShareTextParser.suggestedName(guess);
+        }
+        q.setId(R.id.source_query);
+        q.setText(term);
+        q.setSelection(q.length());
         q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         LinearLayout.LayoutParams ql=new LinearLayout.LayoutParams(0,-2,1f);ql.leftMargin=dp(8);row.addView(q,ql);
         MaterialButton go=new MaterialButton(this);go.setText("찾기");go.setMinHeight(dp(40));go.setMinimumHeight(dp(40));

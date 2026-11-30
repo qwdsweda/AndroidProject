@@ -7,4 +7,5 @@
  <item name="detail_naver_map" type="id"/><item name="detail_add_to_room" type="id"/><item name="detail_back" type="id"/><item name="detail_more" type="id"/>
  <item name="detail_status_group" type="id"/><item name="detail_want" type="id"/><item name="detail_visited" type="id"/>
 <item type="id" name="join_room_code"/>
+ <item name="source_query" type="id"/>
 </resources>

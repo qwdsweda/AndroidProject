@@ -94,11 +94,13 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         findViewById(R.id.main_collect).setOnClickListener(v -> collectPlaces());
         findViewById(R.id.nav_my).setOnClickListener(v -> openMyTab());
         findViewById(R.id.main_archive_more).setOnClickListener(v -> openArchiveTab());
+        showAllRooms = savedInstanceState != null && savedInstanceState.getBoolean("show_all_rooms");
+        updateRoomFilterLabels();
         findViewById(R.id.main_rooms_all).setOnClickListener(v -> {
             showAllRooms = !showAllRooms;
-            ((TextView) findViewById(R.id.main_rooms_all)).setText(showAllRooms ? "접기" : "전체보기 ›");
-            ((TextView) findViewById(R.id.main_rooms_title)).setText(showAllRooms ? "모든 약속" : "다가오는 약속");
-            refreshRooms();
+            updateRoomFilterLabels();
+            if (team != null) team.onRoomFilterChanged();
+            else refreshRooms();
         });
         RecyclerView archive = findViewById(R.id.main_archive_list);
         archive.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
@@ -208,6 +210,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     @Override protected void onSaveInstanceState(@NonNull Bundle out) {
         out.putBoolean("preview_empty_rooms", previewEmptyRooms);
+        out.putBoolean("show_all_rooms", showAllRooms);
         super.onSaveInstanceState(out);
     }
 
@@ -224,6 +227,13 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         Ui.bindDateBadge(card, preview.appointmentAtMillis, "확정".equals(preview.status));
         card.setOnClickListener(v -> startActivity(new Intent(this, RoomActivity.class)
                 .putExtra(RoomActivity.EXTRA_ROOM, preview.id).putExtra(RoomActivity.EXTRA_TAB, 0)));
+    }
+
+    boolean showsAllRooms() { return showAllRooms; }
+
+    private void updateRoomFilterLabels() {
+        ((TextView) findViewById(R.id.main_rooms_all)).setText(showAllRooms ? "접기" : "전체보기 ›");
+        ((TextView) findViewById(R.id.main_rooms_title)).setText(showAllRooms ? "모든 약속" : "다가오는 약속");
     }
 
     private void refreshRooms() {

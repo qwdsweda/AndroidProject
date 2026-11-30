@@ -129,6 +129,45 @@ public final class ArchiveRoomSyncTest {
         fail(description);
     }
 
+    @Test public void joinedPastRoomOpensFromHomeWithoutRejoining() throws Exception {
+        Assume.assumeTrue(context.getPackageName().endsWith(".frontnextverify")
+                && BuildConfig.PLACE_SEARCH_BASE_URL.equals("http://10.0.2.2:18767"));
+        String name = "지난 여행 " + RoomApi.newRequestId().substring(0, 6);
+        Instrumentation.ActivityMonitor monitor = inst.addMonitor(SharedRoomActivity.class.getName(), null, false);
+        Activity home = null, detail = null;
+        try (RoomApi me = new RoomApi(context);
+             RoomApi host = new RoomApi(context, BuildConfig.PLACE_SEARCH_BASE_URL, RoomApi.newRequestId())) {
+            host.connectBlocking("방장");
+            me.connectBlocking("참여자");
+            JSONObject room = host.requestBlocking("POST", "/v1/rooms", TeamCalls.body("name", name,
+                    "appointmentAtMillis", System.currentTimeMillis() - TimeUnit.DAYS.toMillis(1)), RoomApi.newRequestId());
+            me.requestBlocking("POST", "/v1/rooms/join", TeamCalls.body("code", room.getString("code")), RoomApi.newRequestId());
+            home = inst.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Activity screen = home;
+            awaitScreen("Past membership downloaded", () -> me.cachedRooms() != null && me.cachedRooms().toString().contains(name));
+            RecyclerView list = screen.findViewById(R.id.main_rooms);
+            ArrayList<View> matches = new ArrayList<>();
+            inst.runOnMainSync(() -> {
+                list.findViewsWithText(matches, name, View.FIND_VIEWS_WITH_TEXT);
+                assertTrue(matches.isEmpty());
+                screen.findViewById(R.id.main_rooms_all).performClick();
+            });
+            awaitScreen("Past room visible after expanding", () -> {
+                matches.clear();
+                list.findViewsWithText(matches, name, View.FIND_VIEWS_WITH_TEXT);
+                return list.isShown() && !matches.isEmpty();
+            });
+            inst.runOnMainSync(() -> list.findContainingItemView(matches.get(0)).performClick());
+            detail = inst.waitForMonitorWithTimeout(monitor, 5000);
+            assertNotNull(detail);
+            assertEquals(room.getString("id"), detail.getIntent().getStringExtra("room_id"));
+        } finally {
+            inst.removeMonitor(monitor);
+            if (detail != null) inst.runOnMainSync(detail::finish);
+            if (home != null) inst.runOnMainSync(home::finish);
+        }
+    }
+
     @Test public void peerUpdatesReachArchiveAndPauseWhenItIsHidden() throws Exception {
         Assume.assumeTrue(BuildConfig.TEAM_MODE && context.getPackageName().endsWith(".frontnextverify")
                 && BuildConfig.PLACE_SEARCH_BASE_URL.equals("http://10.0.2.2:18767"));

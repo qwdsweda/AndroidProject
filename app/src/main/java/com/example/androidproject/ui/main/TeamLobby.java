@@ -37,6 +37,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private RoomPolling polling;
     private JSONArray lastList;
     private long lastDay;
+    private boolean lastShowAll;
     private boolean awaitingFirstList;
 
     TeamLobby(MainActivity home,RecyclerView list){
@@ -134,13 +135,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
             ready = true;
             controls(!edits.writing());
             updateRooms(items);
-            if (rooms.length() > 0) {
-                showList();
-            } else {
-                boolean hasPastRooms = items.length() > 0;
-                status(hasPastRooms ? "다가오는 약속이 없어요." : "참여한 약속이 없어요.",
-                        hasPastRooms ? "지난 약속은 마이에서 볼 수 있어요." : "약속을 만들거나 코드로 참여해 보세요.",false,false);
-            }
+            showRoomsOrEmpty(items);
             runPending();
             if (awaitingFirstList) {
                 awaitingFirstList = false;
@@ -155,29 +150,51 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         else status("약속을 불러오는 중이에요.","잠시만 기다려 주세요.",true,false);
     }
 
+    void onRoomFilterChanged() {
+        JSONArray items = api.cachedRooms();
+        if (items == null) return;
+        updateRooms(items);
+        if (refreshing) listLoading();
+        else if (ready || items.length() > 0) showRoomsOrEmpty(items);
+    }
+
+    private void showRoomsOrEmpty(JSONArray items) {
+        if (rooms.length() > 0) {
+            showList();
+        } else if (items.length() > 0) {
+            status("다가오는 약속이 없어요.", "전체보기에서 지난 약속방에 다시 들어갈 수 있어요.", false, false);
+        } else {
+            status("참여한 약속이 없어요.", "약속을 만들거나 코드로 참여해 보세요.", false, false);
+        }
+    }
+
     private void updateRooms(JSONArray items) {
         long today = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR);
-        if (lastList == items && lastDay == today) return;
+        boolean showAll = home.showsAllRooms();
+        if (lastList == items && lastDay == today && lastShowAll == showAll) return;
         lastList = items;
         lastDay = today;
-        rooms = upcoming(items);
+        lastShowAll = showAll;
+        rooms = sortByDate(items, showAll);
         notifyDataSetChanged();
     }
-    /** 날짜가 안 지난 약속만 가까운 순으로 */
-    private static JSONArray upcoming(JSONArray items){
-        JSONArray all=sortByDate(items),out=new JSONArray();
-        for(int i=0;i<all.length();i++){JSONObject r=all.optJSONObject(i);long t=r.optLong("appointmentAtMillis");
-            if(t<=0||com.example.androidproject.common.Ui.daysFromToday(t)>=0)out.put(r);}
+
+    /** 다가오는 약속은 가까운 순, 전체보기에서는 그 뒤에 지난 약속을 최근 순으로 표시한다. */
+    private static JSONArray sortByDate(JSONArray items, boolean showAll) {
+        java.util.List<JSONObject> upcoming = new java.util.ArrayList<>(), past = new java.util.ArrayList<>();
+        if (items != null) for (int i = 0; i < items.length(); i++) {
+            JSONObject room = items.optJSONObject(i);
+            if (room == null) continue;
+            long time = room.optLong("appointmentAtMillis");
+            if (time <= 0 || com.example.androidproject.common.Ui.daysFromToday(time) >= 0) upcoming.add(room);
+            else if (showAll) past.add(room);
+        }
+        java.util.Collections.sort(upcoming, (a,b) -> Long.compare(a.optLong("appointmentAtMillis"), b.optLong("appointmentAtMillis")));
+        java.util.Collections.sort(past, (a,b) -> Long.compare(b.optLong("appointmentAtMillis"), a.optLong("appointmentAtMillis")));
+        JSONArray out = new JSONArray();
+        for (JSONObject room : upcoming) out.put(room);
+        for (JSONObject room : past) out.put(room);
         return out;
-    }
-    /** 다가오는 약속은 가까운 순, 지난 약속은 그 뒤에 최근 순 */
-    private static JSONArray sortByDate(JSONArray items){
-        java.util.List<JSONObject> up=new java.util.ArrayList<>(),past=new java.util.ArrayList<>();
-        if(items!=null)for(int i=0;i<items.length();i++){JSONObject r=items.optJSONObject(i);if(r==null)continue;
-            long t=r.optLong("appointmentAtMillis");(t<=0||com.example.androidproject.common.Ui.daysFromToday(t)>=0?up:past).add(r);}
-        java.util.Collections.sort(up,(a,b)->Long.compare(a.optLong("appointmentAtMillis"),b.optLong("appointmentAtMillis")));
-        java.util.Collections.sort(past,(a,b)->Long.compare(b.optLong("appointmentAtMillis"),a.optLong("appointmentAtMillis")));
-        JSONArray out=new JSONArray();for(JSONObject r:up)out.put(r);for(JSONObject r:past)out.put(r);return out;
     }
     private void connectionError(int attempt,Exception e){
         if (attempt != generation) return;

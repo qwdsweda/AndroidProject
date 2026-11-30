@@ -10,6 +10,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inspector.WindowInspector;
 import android.widget.TextView;
+import android.widget.EditText;
+import com.example.androidproject.R;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.example.androidproject.BuildConfig;
 import com.example.androidproject.ui.main.MainActivity;
@@ -124,13 +126,49 @@ public class HandoffFlowTest {
         repo.delete(first.id);repo.applyVisit(b,"user");assertNull(repo.find(first.id));
     }
 
+    @Test public void datedMentionCanBeEditedBeforeSearch() throws Exception {
+        String caption = "📍더베이베이커리 11.27-12.3\n📍123젤라또 11.3~11.16";
+        SourceRepository repo = new SourceRepository(ctx);
+        SharedSource source = repo.create("https://www.instagram.com/p/DfZVX7jmgyh/");
+        source.analysis = body("state", "choose_mention", "previewText", caption, "mentions",
+                new JSONArray().put(body("name","123젤라또 11.3~11.16")));
+        repo.save(source);
+        Activity screen = open(new Intent(ctx, ShareReceiveActivity.class).putExtra("source_id",source.id));
+        try {
+            inst.runOnMainSync(() -> {
+                View root = screen.getWindow().getDecorView();
+                assertNotNull(find(root, "123젤라또"));
+                assertNull(find(root, "11.3~11.16"));
+                View shop = find(root, "더베이베이커리");
+                assertNotNull(shop);
+                while (!shop.isClickable()) shop = (View) shop.getParent();
+                shop.performClick();
+            });
+            inst.runOnMainSync(() -> {
+                EditText field = null;
+                for (View window : WindowInspector.getGlobalWindowViews()) {
+                    field = window.findViewById(R.id.source_query);
+                    if (field != null) break;
+                }
+                assertNotNull(field);
+                assertEquals("더베이베이커리", field.getText().toString());
+                field.setText("더 베이 베이커리");
+                field.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+            });
+            assertEquals("더 베이 베이커리", repo.find(source.id).searchQuery);
+            assertEquals(caption, repo.find(source.id).analysis.getString("previewText"));
+            assertEquals("카페 3.14", ShareTextParser.suggestedName("카페 3.14"));
+            assertEquals("무교로 12-3", ShareTextParser.suggestedName("무교로 12-3"));
+        } finally { finish(screen); }
+    }
+
     @Test public void publicShareChooseOneAndSave() throws Exception {
         Assume.assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("liveShare")));
         SourceRepository sources=new SourceRepository(ctx);
         SharedSource source=sources.create("https://www.instagram.com/p/Df9Z60pEvQS/");
         Activity a=open(new Intent(ctx,ShareReceiveActivity.class).putExtra("source_id",source.id));
         try{
-            tap("공유 자료에서 장소 찾기");tap("꼬치주간\n서울 마포구");tap("꼬치주간\n서울특별시");
+            tap("공유 자료에서 장소 찾기");tap("꼬치주간\n서울 마포구");tap("검색하기");tap("꼬치주간\n서울특별시");
             SharedSource saved=sources.find(source.id);assertEquals("식별 완료",saved.status);
             Place p=new PlaceRepository(ctx).find(saved.placeId);assertEquals("꼬치주간",p.name);assertTrue(p.hasCoordinates());
         }finally{finish(a);}
@@ -162,7 +200,7 @@ public class HandoffFlowTest {
         repo.save(source);
         Activity activity = open(new Intent(ctx,ShareReceiveActivity.class).putExtra("source_id",source.id));
         try {
-            tap("마구마구상점\n서울 마포구");
+            tap("마구마구상점\n서울 마포구"); tap("검색하기");
             tap("마구마구상점\n서울특별시 마포구");
             SharedSource saved = repo.find(source.id);
             assertEquals("동교로 266-11",saved.analysis.getJSONArray("addressEvidence").getString(0));
@@ -176,7 +214,7 @@ public class HandoffFlowTest {
         SharedSource source = repo.create("https://www.instagram.com/p/DcukxrhCaI6/");
         Activity activity = open(new Intent(ctx,ShareReceiveActivity.class).putExtra("source_id", source.id));
         try {
-            tap("공유 자료에서 장소 찾기"); tap("헤이데이\n"); tap("헤이데이 연남\n서울특별시 마포구");
+            tap("공유 자료에서 장소 찾기"); tap("헤이데이\n"); tap("검색하기"); tap("헤이데이 연남\n서울특별시 마포구");
             SharedSource saved = repo.find(source.id);
             assertEquals("홍대 헤이데이", saved.analysis.getJSONArray("queries").getString(0));
             assertTrue(new PlaceRepository(ctx).find(saved.placeId).address.contains("동교로46길 23"));

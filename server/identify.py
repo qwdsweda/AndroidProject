@@ -30,6 +30,17 @@ LOCAL_AREA = re.compile(r'(?<![가-힣])(' + AREA + r')(?=에서|\s+(?:맛집|�
 AREA_LABEL = re.compile(r'^\s*(?:지역|동네)\s*[:：]\s*([가-힣0-9 ]{1,40})\s*$')
 CAPTION_PREFIX = re.compile(r'(?im)^.*?(?:on Instagram:|on [A-Za-z]+ \d+, \d{4}:)\s*["“]?')
 
+MONTH = r'(?:0?[1-9]|1[0-2])'
+DAY = r'(?:0?[1-9]|[12][0-9]|3[01])'
+MONTH_DAY = rf'{MONTH}\s*[./-]\s*{DAY}'
+KOREAN_DATE = rf'{MONTH}\s*월\s*{DAY}\s*일'
+FULL_DATE = rf'(?:19|20)[0-9]{{2}}\s*(?:[./-]\s*{MONTH_DAY}|년\s*{KOREAN_DATE})'
+DATE = rf'(?:{FULL_DATE}|{KOREAN_DATE}|{MONTH_DAY})(?:\s*\([월화수목금토일](?:요일)?\))?'
+DATE_LABEL = r'(?:행사\s*기간|운영\s*기간|팝업\s*기간|기간|일정)\s*[:：]?\s*'
+SCHEDULE = (rf'(?:(?:{DATE_LABEL})?{DATE}\s*(?:부터|[-~～〜–—])\s*(?:{DATE}|{DAY}\s*일)(?:\s*까지)?'
+            rf'|{DATE_LABEL}{DATE}|{DATE}\s*까지|{FULL_DATE}|{KOREAN_DATE})')
+CAPTION_SCHEDULE = re.compile(rf'(?:^|\s+|(?=[(（\[]))[(（\[]?\s*{SCHEDULE}(?:\s*[)）\]])?(?=\s|$)')
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args):
@@ -155,6 +166,12 @@ def place_name(value):
     return ACCOUNT_SUFFIX.sub('', name).rstrip(CAPTION_END)
 
 
+def caption_name(raw):
+    # A bare decimal or street number may be part of the business name.
+    name = CAPTION_SCHEDULE.sub(' ', place_name(raw))
+    return place_name(' '.join(name.split()))
+
+
 def region_hint(text):
     # Read the caption itself, not the publisher's profile name or another shop's address.
     areas = set()
@@ -237,8 +254,11 @@ def identify(data, search=search_naver, get_preview=preview):
     if not content and not query and not ocr and urlsplit(allowed(url)).hostname in HOSTS:
         evidence_info['mapLinkOnly'] = True
     evidence = '\n'.join((query,hint)) if query else '\n'.join(filter(None,(content,ocr,CAPTION_PREFIX.sub('',metadata))))
+    if not query:
+        # A shop ending in 리 followed by a date can otherwise look like a lot address.
+        evidence = '\n'.join(CAPTION_SCHEDULE.sub(' ', line).strip() for line in evidence.splitlines())
     lines = [s.strip(' \t📍#“”"') for s in evidence.splitlines() if s.strip()]
-    labeled = [name for s in lines if (m := LABEL.match(s)) and (name := place_name(m[1]))]
+    labeled = [name for s in lines if (m := LABEL.match(s)) and (name := caption_name(m[1]))]
     addresses = [m[1] for pattern in (ROAD,LOT) for m in pattern.finditer(evidence)]
     address_text = address_context(evidence) if addresses else ''
     marked = []
@@ -247,14 +267,15 @@ def identify(data, search=search_naver, get_preview=preview):
         match = re.match(r'^\s*📍\s*(.{1,80})$',line)
         if not match:
             continue
-        if ROAD.search(match[1]) or LOT.search(match[1]):
+        entry = caption_name(match[1])
+        if ROAD.search(entry) or LOT.search(entry):
             heading = SHOP_HEADING.fullmatch(original_lines[i-1].strip()) if i else None
             if not heading or ROAD.search(heading[1]) or LOT.search(heading[1]):
                 continue
-            name = place_name(heading[1])
+            name = caption_name(heading[1])
             address = match[1].rstrip(CAPTION_END).strip(' ()')
         else:
-            name = place_name(match[1])
+            name = entry
             address = ''
             for following in original_lines[i+1:i+3]:
                 if ROAD.search(following) or LOT.search(following):
@@ -278,10 +299,10 @@ def identify(data, search=search_naver, get_preview=preview):
                     **evidence_info)
     if marked:
         labeled = [m['name'] for m in marked]
-    names = labeled or [place_name(s) for s in lines if 2 <= len(s) <= 70 and re.search('[가-힣a-zA-Z]',s)
+    names = labeled or [n for s in lines if 2 <= len(s) <= 70 and re.search('[가-힣a-zA-Z]',s)
                         and not re.search(r'^(주소|위치|영업|전화|가격|메뉴|좋아요|댓글)',s)
                         and not MAP_HEADER.match(s) and not AREA_LABEL.match(s)
-                        and not ROAD.search(s) and not LOT.search(s)]
+                        and not ROAD.search(s) and not LOT.search(s) and (n := caption_name(s))]
     primary = place_name(query) if query else next(iter(names), '')
     address = hint if query else next((s for s in lines if ROAD.search(s) or LOT.search(s)), '')
     area = address_area(address) or (selected_region.strip() if query else region_hint(evidence))

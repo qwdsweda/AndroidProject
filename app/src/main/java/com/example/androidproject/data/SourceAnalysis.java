@@ -28,6 +28,7 @@ public final class SourceAnalysis {
         SourceRepository repo = new SourceRepository(app);
         if (!running.add(source.id)) return;
         try {
+            source.searchQuery = query;
             source.status = "분석 중";
             source.error = "";
             repo.save(source);
