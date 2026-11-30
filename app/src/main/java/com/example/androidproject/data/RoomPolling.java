@@ -16,13 +16,18 @@ public final class RoomPolling implements AutoCloseable {
     public RoomPolling(Context context) { api = new RoomApi(context); }
 
     public void start(Runnable onList, TeamCalls.Error onError) {
+        start(() -> {}, onList, onError);
+    }
+
+    public void start(Runnable onRequest, Runnable onList, TeamCalls.Error onError) {
+        onRequest.run();
         long nextPollAt = SystemClock.elapsedRealtime() + INTERVAL_MS;
         api.refreshRoomFeed(nextPollAt, onList, TeamCalls.callback(result -> {
             retryMs = INTERVAL_MS;
-            clock.postDelayed(() -> start(onList, onError), Math.max(0, nextPollAt - SystemClock.elapsedRealtime()));
+            clock.postDelayed(() -> start(onRequest, onList, onError), Math.max(0, nextPollAt - SystemClock.elapsedRealtime()));
         }, error -> {
             retryMs = Math.min(MAX_RETRY_MS, retryMs * 2);
-            clock.postDelayed(() -> start(onList, onError), retryMs);
+            clock.postDelayed(() -> start(onRequest, onList, onError), retryMs);
             onError.accept(error);
         }));
     }

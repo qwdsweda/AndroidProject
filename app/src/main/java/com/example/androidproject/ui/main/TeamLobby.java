@@ -30,8 +30,6 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private boolean ready=false;
     private boolean refreshing;
     private int generation;
-    /** 한 번 그린 목록이 있으면 다시 불러올 때 '불러오는 중' 화면 없이 뒤에서 조용히 바꾼다 */
-    private boolean shown;
     /** 같은 닉네임으로 이미 연결했으면 /v1/me 단계를 건너뛴다 */
     private String connectedAs;
     private RoomPolling polling;
@@ -48,7 +46,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     }
     private void showList(){
         home.findViewById(R.id.main_rooms_state).setVisibility(View.GONE);status.setVisibility(View.GONE);
-        list.setVisibility(View.VISIBLE);notifyDataSetChanged();
+        list.setVisibility(View.VISIBLE);
     }
     /** 서버 응답 전엔 타일을 흐리게만 하고 눌리게 둔다 → 누르면 blockedReason() 안내 (막힌 이유를 모른 채 안 눌리는 것 방지) */
     private void controls(boolean on){
@@ -78,19 +76,18 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         final int attempt = generation;
         checkVisits = true;
         JSONArray cached = api.cachedRooms();
-        if (cached != null) display(cached);
+        updateRooms(cached);
         String name = new UserPrefs(home).getNickname();
         ready = cached != null && name.equals(connectedAs);
         controls(ready);
-        refreshing = !ready;
-        if (!shown) {
-            status("참여한 약속을 불러오는 중…","잠시만 기다려 주세요.",true,false);
+        if (rooms.length() == 0) {
             list.postDelayed(() -> {
-                if (attempt == generation && refreshing && !shown)
-                    status("서버를 깨우는 중이에요","처음 연결은 1분 정도 걸릴 수 있어요.",true,false);
+                if (attempt == generation && checkVisits && refreshing && rooms.length() == 0)
+                    status("약속을 불러오는 중이에요.","서버 응답을 기다리고 있어요.",true,false);
             }, 8000);
         }
         if (ready) { load(attempt); return; }
+        listLoading();
         api.connect(name, TeamCalls.callback(me -> {
             if (attempt != generation) return;
             if (name.equals(me.optString("nickname"))) connected(attempt, name);
@@ -103,6 +100,9 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         connectedAs = name;
         ready = true;
         load(attempt);
+        runPending();
+    }
+    private void runPending() {
         if (pending != null) {
             Runnable action = pending;
             pending = null;
@@ -112,32 +112,41 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     }
     private void load(int attempt) {
         polling = new RoomPolling(home);
-        polling.start(() -> {
+        polling.start(this::listLoading, () -> {
             if (attempt != generation) return;
             JSONArray items = api.cachedRooms();
             if (items == null) return;
             refreshing = false;
             ready = true;
             controls(!edits.writing());
-            display(items);
+            updateRooms(items);
+            if (rooms.length() > 0) {
+                showList();
+            } else {
+                boolean hasPastRooms = items.length() > 0;
+                status(hasPastRooms ? "다가오는 약속이 없어요." : "참여한 약속이 없어요.",
+                        hasPastRooms ? "지난 약속은 마이에서 볼 수 있어요." : "약속을 만들거나 코드로 참여해 보세요.",false,false);
+            }
+            runPending();
             if (checkVisits) {
                 checkVisits = false;
                 visits.refresh();
             }
         }, e -> connectionError(attempt,e));
     }
-    private void display(JSONArray items) {
+    private void listLoading() {
+        refreshing = true;
+        if (rooms.length() > 0) showList();
+        else status("약속을 불러오는 중이에요.","잠시만 기다려 주세요.",true,false);
+    }
+
+    private void updateRooms(JSONArray items) {
         long today = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR);
-        if (shown && lastList == items && lastDay == today) return;
+        if (lastList == items && lastDay == today) return;
         lastList = items;
         lastDay = today;
         rooms = upcoming(items);
-        shown = true;
-        if (rooms.length() > 0) { showList(); return; }
         notifyDataSetChanged();
-        boolean any = items.length() > 0;
-        status(any ? "다가오는 약속이 없어요." : "참여한 약속이 없어요.",
-                any ? "지난 약속은 마이에서 볼 수 있어요." : "약속을 만들거나 코드로 참여해 보세요.",false,false);
     }
     /** 날짜가 안 지난 약속만 가까운 순으로 */
     private static JSONArray upcoming(JSONArray items){
@@ -157,15 +166,22 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     }
     private void connectionError(int attempt,Exception e){
         if (attempt != generation) return;
+        boolean waitingForList = refreshing;
         refreshing = false;
         if (pending != null) {
             pending = null;
             loader.hide();
             Snackbar.make(list.getRootView(), TeamCalls.message(e), Snackbar.LENGTH_LONG).show();
         }
-        if (api.cachedRooms() != null && shown && rooms.length() > 0) return;
+        JSONArray cached = api.cachedRooms();
+        updateRooms(cached);
+        // A later room-detail fetch can fail after the list already reached the screen.
+        if (rooms.length() > 0) {
+            showList();
+            return;
+        }
+        if (cached != null && !waitingForList) return;
         ready = false;
-        shown = false;
         connectedAs = null;
         controls(false);
         status("약속을 불러오지 못했어요",TeamCalls.message(e),false,true);
