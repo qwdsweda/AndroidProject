@@ -22,7 +22,7 @@ public final class ShareTextParser {
 
     private static final String PROVINCES =
             "서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충북|충남|전북|전남|경북|경남|제주"
-            + "|서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시"
+            + "|서울시|부산시|대구시|인천시|대전시|울산시|세종시|제주도|서울특별시|부산광역시|대구광역시|인천광역시|광주광역시|대전광역시|울산광역시|세종특별자치시"
             + "|경기도|강원도|강원특별자치도|충청북도|충청남도|전라북도|전북특별자치도|전라남도|경상북도|경상남도|제주특별자치도";
     /** 시·도로 시작하거나, '○○구 ○○로 12' 처럼 생긴 줄 */
     private static final Pattern ADDRESS = Pattern.compile(
@@ -268,6 +268,11 @@ public final class ShareTextParser {
         String a = clean(s).split("\\s*[/|·∨⌄]\\s*")[0].trim();
         // 지도 앱 캡처: '전북 군산시 우체통거리2길 43-9 지도 내비게이션' 의 버튼 글자 떼기
         return a.replaceAll("(\\s+(지도|내비게이션|거리뷰|길찾기|주소복사|복사|공유|더보기))+$", "").trim();
+    }
+    static boolean isProvince(String token) { return token.matches(PROVINCES); }
+
+    static String normalizeProvince(String token) {
+        return isProvince(token) ? shortProvince(token) : token;
     }
     private static String shortProvince(String p) {
         if (p.length() <= 2) return p;

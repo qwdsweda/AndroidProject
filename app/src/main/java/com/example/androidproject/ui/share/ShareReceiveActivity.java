@@ -376,24 +376,83 @@ public class ShareReceiveActivity extends FormActivity {
         add(other,4);
     }
 
+    private Place placeFromSearch(SharedSource source, PlaceSearchResult result) {
+        return source.isInstagram() ? result.toPlace(kind(source), source.id) : result.toPlace();
+    }
+
     private void saveFound(SharedSource s,JSONObject item,String name,String address,String category,ShareTextParser.Guess guess){
-        try{
-            PlaceRepository places=new PlaceRepository(this);Place p;
-            if(item!=null)p=places.saveSearchResult(new PlaceSearchResult(item).toPlace());
-            else{
-                p=places.findSame(name,"",address,"");
-                if(p==null){
-                    p=new Place(java.util.UUID.randomUUID().toString(),name,"",guess==null?"":guess.region,address,
-                            category==null||category.isEmpty()?"기타":category,true,false,kind(s),"",System.currentTimeMillis(),s.id);
-                    places.save(p);
-                }
+        try {
+            PlaceRepository places = new PlaceRepository(this);
+            if (item != null) {
+                finishSave(s, places.saveSearchResult(placeFromSearch(s, new PlaceSearchResult(item))));
+                return;
             }
-            places.updateStatuses(p.id,!visitedChoice,visitedChoice);
-            link(s,p);
-            toast("보관함에 쏙!");
-            startActivity(com.example.androidproject.ui.archive.ArchiveActivity.openPlace(this, p.id));
-            finish();
-        }catch(Exception e){error(e);}
+            Place existing = places.findSame(name, "", address, "");
+            if (existing != null && existing.hasCoordinates()) {
+                finishSave(s, existing);
+                return;
+            }
+            Place caption = new Place(java.util.UUID.randomUUID().toString(), name, "", guess.region, address,
+                    category == null || category.isEmpty() ? "기타" : category, true, false, kind(s), "", System.currentTimeMillis(), s.id);
+            if (s.isInstagram()) locateBeforeSave(s, caption);
+            else saveCaption(s, caption);
+        } catch (Exception e) { error(e); }
+    }
+
+    private androidx.appcompat.app.AlertDialog locationDialog;
+
+    private void locateBeforeSave(SharedSource source, Place caption) {
+        if (locationDialog != null && locationDialog.isShowing()) return;
+        androidx.appcompat.app.AlertDialog progress = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setMessage("네이버 지도에서 위치를 확인하고 있어요.").setNegativeButton("취소", null).show();
+        locationDialog = progress;
+        IO.execute(() -> {
+            PlaceSearchResult result = null;
+            String message = "상호와 주소가 일치하는 위치를 하나로 확인할 수 없어요.";
+            try { result = new PlaceSearchClient().findLocation(caption); }
+            catch (Exception e) { message = "지금은 지도 검색에 연결할 수 없어요. 잠시 후 다시 시도해 주세요."; }
+            PlaceSearchResult match = result;
+            String reason = message;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !progress.isShowing()) return;
+                progress.dismiss();
+                if (match != null) {
+                    saveCaption(source, caption.withLocation(match.latitude, match.longitude));
+                    return;
+                }
+                locationDialog = new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                        .setTitle("지도 위치 확인").setMessage(reason)
+                        .setPositiveButton("장소 직접 찾기", (d,w) -> { pickingOther = true; render(); })
+                        .setNegativeButton("닫기", null).show();
+            });
+        });
+    }
+
+    private void saveCaption(SharedSource source, Place caption) {
+        try {
+            PlaceRepository places = new PlaceRepository(this);
+            Place stored;
+            if (caption.hasCoordinates()) {
+                stored = places.saveSearchResult(caption);
+            } else {
+                stored = places.findSame(caption.name, caption.branch, caption.address, "");
+                if (stored == null) { places.save(caption); stored = caption; }
+            }
+            finishSave(source, stored);
+        } catch (Exception e) { error(e); }
+    }
+
+    private void finishSave(SharedSource source, Place place) {
+        new PlaceRepository(this).updateStatuses(place.id, !visitedChoice, visitedChoice);
+        link(source, place);
+        toast("보관함에 쏙!");
+        startActivity(ArchiveActivity.openPlace(this, place.id));
+        finish();
+    }
+
+    @Override protected void onDestroy() {
+        if (locationDialog != null) locationDialog.dismiss();
+        super.onDestroy();
     }
 
     private void link(SharedSource s,Place p){
@@ -558,7 +617,7 @@ public class ShareReceiveActivity extends FormActivity {
                 for(int i=0;i<Math.min(5,list.size());i++){
                     com.example.androidproject.data.PlaceSearchResult r=list.get(i);
                     View c=choice(r.name,(r.category.isEmpty()?"":com.example.androidproject.data.ShareTextParser.shortCategory(r.category)+" · ")+r.address,false,v->{
-                        try{Place saved=new PlaceRepository(this).saveSearchResult(r.toPlace());link(s,saved);render();}
+                        try{Place saved=new PlaceRepository(this).saveSearchResult(placeFromSearch(s, r));link(s,saved);render();}
                         catch(Exception e){error(e);}
                     });
                     LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(8);
@@ -657,7 +716,7 @@ public class ShareReceiveActivity extends FormActivity {
     private void toast(String message){Toast.makeText(this,message,Toast.LENGTH_SHORT).show();}
     private static String kind(SharedSource s){
         String u=s.url==null?"":s.url;
-        if(u.contains("instagram.com"))return !s.imageFile.isEmpty()?"인스타 캡처":"인스타 게시물";
+        if(s.isInstagram())return !s.imageFile.isEmpty()?"인스타 캡처":"인스타 게시물";
         if(u.contains("naver"))return "네이버지도 링크";
         if(u.contains("kakao"))return "카카오맵 링크";
         if(!s.imageFile.isEmpty())return "캡처";

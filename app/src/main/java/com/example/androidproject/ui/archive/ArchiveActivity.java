@@ -28,6 +28,10 @@ import com.example.androidproject.R;
 import com.example.androidproject.common.InsetsHelper;
 import com.example.androidproject.data.Place;
 import com.example.androidproject.data.PlaceRepository;
+import com.example.androidproject.data.PlaceSearchClient;
+import com.example.androidproject.data.PlaceSearchResult;
+import com.example.androidproject.data.SourceRepository;
+import com.example.androidproject.data.SharedSource;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -48,6 +52,8 @@ public class ArchiveActivity extends AppCompatActivity {
         return new Intent(context, ArchiveActivity.class).putExtra(EXTRA_OPEN_PLACE, placeId);
     }
 
+    private final java.util.concurrent.ExecutorService locationWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.Set<java.util.List<String>> locationAttempts = new java.util.HashSet<>();
     private RoomPolling roomPolling;
     private ArchiveDetail detail;
     private String detailPlace;
@@ -352,6 +358,7 @@ public class ArchiveActivity extends AppCompatActivity {
         detailPlace = place.id;
         selectedPlace = place.id;
         detail.show(place);
+        resolveMissingLocation(place);
         setDetailMode(true);
         ((androidx.core.widget.NestedScrollView) findViewById(R.id.archive_detail_scroll)).scrollTo(0, 0);
         map.showPlaces(mapPlaces, selectedPlace, "");
@@ -401,12 +408,42 @@ public class ArchiveActivity extends AppCompatActivity {
         if (map != null) map.onResume();
         if (adapter != null) { updateSpinners(); render(); reopenDetail(); }
     }
+    private void resolveMissingLocation(Place place) {
+        if (place.hasCoordinates() || place.address.isEmpty() || place.name.isEmpty()) return;
+        boolean instagram = place.source.startsWith("인스타");
+        if (!instagram) {
+            for (SharedSource source : new SourceRepository(this).forPlace(place.id)) {
+                if (source.isInstagram()) {
+                    instagram = true;
+                    break;
+                }
+            }
+        }
+        java.util.List<String> identity = java.util.Arrays.asList(place.id, place.name, place.branch, place.address);
+        if (!instagram || !locationAttempts.add(identity)) return;
+        locationWorker.execute(() -> {
+            try {
+                PlaceSearchResult match = new PlaceSearchClient().findLocation(place);
+                if (match == null || !repository.attachMissingLocation(place, match)) return;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed() || !getLifecycle().getCurrentState()
+                            .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return;
+                    render();
+                    if (place.id.equals(detailPlace)) reopenDetail();
+                    else if (detailPlace != null) map.focusOnPin(detailPlace);
+                });
+            } catch (Exception unavailable) {
+                runOnUiThread(() -> locationAttempts.remove(identity));
+            }
+        });
+    }
+
     @Override protected void onPause() {
         if (roomPolling != null) { roomPolling.close(); roomPolling = null; }
         if (map != null) map.onPause();
         super.onPause();
     }
-    @Override protected void onDestroy() { if (map != null) map.close(); if (detail != null) detail.close(); super.onDestroy(); }
+    @Override protected void onDestroy() { locationWorker.shutdownNow(); if (map != null) map.close(); if (detail != null) detail.close(); super.onDestroy(); }
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);

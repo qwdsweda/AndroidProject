@@ -14,6 +14,16 @@ import java.util.List;
 
 /** Call only the team's proxy; NAVER Search secrets never enter the app. */
 public final class PlaceSearchClient {
+    public PlaceSearchResult findLocation(Place place) throws Exception {
+        String name = place.displayName().trim();
+        if (name.isEmpty() || name.length() > 100 || place.address.trim().isEmpty()) return null;
+        String query = (place.region.trim() + " " + name).trim();
+        if (query.length() > 100) query = name;
+        List<PlaceSearchResult> results = search(query);
+        if (results.isEmpty() && !query.equals(name)) results = search(name);
+        return PlaceSearchResult.uniqueLocation(place, results);
+    }
+
     public List<PlaceSearchResult> search(String query) throws Exception {
         String base=BuildConfig.PLACE_SEARCH_BASE_URL;
         if(base.isEmpty()) throw new IOException("장소 검색 연결이 아직 준비되지 않았어요.");

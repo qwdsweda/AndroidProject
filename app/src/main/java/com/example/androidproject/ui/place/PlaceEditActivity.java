@@ -185,7 +185,7 @@ public class PlaceEditActivity extends FormActivity {
         row.setContentDescription(r.name+", "+m.getText());
         row.setOnClickListener(v->{
             picked=r.toPlace();
-            name.setText(picked.name);address.setText(picked.address);address.setError(null);
+            name.setText(picked.name);branch.setText("");address.setText(picked.address);address.setError(null);
             if(region!=null&&value(region).isEmpty())region.setText(picked.region);
             if(Arrays.asList(CATEGORIES).contains(picked.category)){categoryValue=picked.category;renderChips();}
             results.removeAllViews();
@@ -203,14 +203,21 @@ public class PlaceEditActivity extends FormActivity {
                 if(original!=null){error(new Exception("같은 상호·지점·주소가 이미 있어요. 기존 장소를 확인해 주세요."));return;}
                 new MaterialAlertDialogBuilder(this).setTitle("이미 보관한 장소예요")
                     .setMessage("새 카드를 만들지 않고 기존 장소에 원본을 연결할까요? 기존 메모와 상태는 유지돼요.")
-                    .setNegativeButton("취소",null).setPositiveButton("기존 장소에 연결",(d,w)->linkAndFinish(duplicate)).show();return;
+                    .setNegativeButton("취소",null).setPositiveButton("기존 장소에 연결",(d,w)->{
+                        try {
+                            Place located = duplicate.retainMapMetadataFrom(picked);
+                            if (!duplicate.hasCoordinates() && located.hasCoordinates()) repo.saveSearchResult(located);
+                            linkAndFinish(duplicate);
+                        } catch (Exception e) { error(e); }
+                    }).show();return;
             }
             String source=original==null?"직접 입력":original.source;
-            if(sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)source=raw.url.contains("instagram.com")?"인스타그램":raw.url.contains("naver")?"네이버 지도":raw.url.contains("kakao")?"카카오맵":"공유 자료";}
+            if(sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)source=raw.isInstagram()?"인스타그램":raw.url.contains("naver")?"네이버 지도":raw.url.contains("kakao")?"카카오맵":"공유 자료";}
             Place place=new Place(original==null?UUID.randomUUID().toString():original.id,value(name),value(branch),value(region),value(address),
                 categoryValue,wantValue,visitedValue,source,value(note),
                 original==null?System.currentTimeMillis():original.savedAt,sourceId==null?(original==null?"":original.sourceId):sourceId);
-            place=place.retainMapMetadataFrom(original!=null?original:picked);
+            place=place.retainMapMetadataFrom(picked);
+            if (!place.hasCoordinates()) place=place.retainMapMetadataFrom(original);
             repo.save(place);linkAndFinish(place);
         }catch(Exception e){error(e);}
     }

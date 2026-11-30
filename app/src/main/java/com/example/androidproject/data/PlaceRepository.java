@@ -75,6 +75,17 @@ public class PlaceRepository {
         }
     }
 
+    /** A delayed lookup may only fill the same, still-unlocated card. Preserve concurrent edits to personal fields. */
+    public boolean attachMissingLocation(Place requested, PlaceSearchResult match) {
+        synchronized (LOCK) {
+            Place current = find(requested.id);
+            if (current == null || current.hasCoordinates() || !current.name.equals(requested.name)
+                    || !current.branch.equals(requested.branch) || !current.address.equals(requested.address)) return false;
+            save(current.withLocation(match.latitude, match.longitude));
+            return true;
+        }
+    }
+
     /** Re-saving a search result preserves personal fields and existing source links. */
     public Place saveSearchResult(Place incoming) {
         synchronized (LOCK) {

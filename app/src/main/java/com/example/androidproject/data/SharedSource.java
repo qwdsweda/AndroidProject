@@ -7,6 +7,13 @@ public class SharedSource {
     public String id, text = "", url = "", imageFile = "", status = "확인 필요", error = "", placeId = "";
     public JSONObject analysis;
     public long createdAt = System.currentTimeMillis();
+    public boolean isInstagram() {
+        String host = android.net.Uri.parse(url).getHost();
+        if (host == null) return false;
+        host = host.toLowerCase(java.util.Locale.ROOT);
+        return host.equals("instagram.com") || host.endsWith(".instagram.com");
+    }
+
     public JSONObject toJson() throws JSONException {
         return new JSONObject().put("id",id).put("text",text).put("url",url).put("imageFile",imageFile)
                 .put("status",status).put("error",error).put("placeId",placeId).put("createdAt",createdAt).put("analysis",analysis);
