@@ -99,6 +99,13 @@ public final class ShareTextParser {
         if (analysis != null) {
             org.json.JSONArray items = analysis.optJSONArray("items");
             if (items != null && items.length() > 0) return new Guess();
+            if (!analysis.optString("ocrAddress").isEmpty()) {
+                Guess photo = new Guess();
+                photo.name = analysis.optString("ocrName");
+                photo.address = analysis.optString("ocrAddress");
+                photo.category = category(analysis.optString("ocrText"));
+                return photo;
+            }
         }
         Guess shared = parse(text);
         if (analysis == null || !shared.address.isEmpty()) return shared;

@@ -36,14 +36,18 @@ public final class SourceAnalysis {
         IO.execute(() -> {
             try (RoomApi api = new RoomApi(app)) {
                 String ocr = "";
+                PhotoAddress photo = null;
                 if (query.isEmpty() && (preview || !source.imageFile.isEmpty())) {
                     File file = preview ? PreviewPhoto.read(app,source.analysis.optString("previewImage")) :
                             new File(app.getFilesDir(), "shared/" + source.imageFile);
                     try (TextRecognizer reader = TextRecognition.getClient(new KoreanTextRecognizerOptions.Builder().build())) {
                         InputImage image = InputImage.fromFilePath(app, Uri.fromFile(file));
-                        ocr = Tasks.await(reader.process(image)).getText();
+                        com.google.mlkit.vision.text.Text full = Tasks.await(reader.process(image));
+                        ocr = full.getText();
+                        if (preview || source.text.trim().isEmpty() || source.text.trim().equals(source.url))
+                            photo = PhotoAddress.read(reader, image, full);
                     } catch (Exception e) {
-                        if (preview || source.text.trim().isEmpty()) throw new IllegalArgumentException("캡처 글자를 읽지 못했어요. 더 선명한 이미지나 상호를 입력해 주세요.");
+                        if (ocr.trim().isEmpty() && (preview || source.text.trim().isEmpty())) throw new IllegalArgumentException("캡처 글자를 읽지 못했어요. 더 선명한 이미지나 상호를 입력해 주세요.");
                     } finally { if(preview)file.delete(); }
                     if(preview && ocr.trim().isEmpty())throw new IllegalArgumentException("사진에서 글자를 찾지 못했어요. 상호를 입력해 주세요.");
                 }
@@ -58,12 +62,16 @@ public final class SourceAnalysis {
                 JSONObject result;
                 String offline = "";
                 try {
-                    String name = new UserPrefs(app).getNickname();
-                    api.connectBlocking(name.isEmpty() ? "사용자" : name);
-                    result = api.requestBlocking("POST", "/v1/places/identify",
-                            TeamCalls.body("text", limit(source.text,6000), "url", limit(instagramPost(source.url),2000),
-                                    "ocr", limit(ShareTextParser.cleanOcr(ocr),6000), "query", sendQuery, "hintAddress", sendAddress,
-                                    "hintRegion", region), null);
+                    if (photo != null) {
+                        result = photo.lookup(ocr, new PlaceSearchClient());
+                    } else {
+                        String name = new UserPrefs(app).getNickname();
+                        api.connectBlocking(name.isEmpty() ? "사용자" : name);
+                        result = api.requestBlocking("POST", "/v1/places/identify",
+                                TeamCalls.body("text", limit(source.text,6000), "url", limit(instagramPost(source.url),2000),
+                                        "ocr", limit(ShareTextParser.cleanOcr(ocr),6000), "query", sendQuery, "hintAddress", sendAddress,
+                                        "hintRegion", region), null);
+                    }
                 } catch (Exception serverDown) {
                     // 서버가 꺼져 있어도 폰에서 읽은 캡처 글자는 버리지 않는다 → 화면에서 상호·주소를 추정해 채운다
                     if (ocr.trim().isEmpty()) throw serverDown;
@@ -79,6 +87,9 @@ public final class SourceAnalysis {
                             if(latest.analysis.has(field) && result.optString(field).isEmpty() && result.optJSONArray(field)==null)
                                 result.put(field,latest.analysis.get(field));
                     }
+                    if (ocr.isEmpty() && !query.isEmpty() && latest.analysis != null && latest.analysis.has("ocrAddress"))
+                        result.put("ocrAddress", latest.analysis.optString("ocrAddress")).put("ocrName", latest.analysis.optString("ocrName"));
+                    if (photo != null) result.put("ocrAddress", photo.address).put("ocrName", photo.name);
                     if(!ocr.isEmpty())result.put("ocrText",limit(ocr,6000));
                     latest.analysis = result;
                     latest.status = "확인 필요";

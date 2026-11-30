@@ -340,8 +340,9 @@ public class ShareReceiveActivity extends FormActivity {
         String name=item!=null?item.optString("name"):guess.name;
         String address=item!=null?item.optString("address"):guess.address;
         String category=item!=null?PlaceSearchResult.archiveCategory(item.optString("category")):guess.category;
-        h1("찾았다! 여기 맞죠?").setId(R.id.source_status);
-        sub(kind(s)+"에서 찾았어요");
+        String photoAddress = s.analysis == null ? "" : s.analysis.optString("ocrAddress");
+        h1(name.isEmpty() && !photoAddress.isEmpty() ? "사진에서 주소를 찾았어요" : "찾았다! 여기 맞죠?").setId(R.id.source_status);
+        sub(item != null && !photoAddress.isEmpty() ? "사진에서 읽은 주소 · " + photoAddress : kind(s)+"에서 찾았어요");
         LinearLayout box=card(R.drawable.bg_card_soft_14);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(dp(18),dp(16),dp(18),dp(18));
         if(category!=null&&!category.isEmpty()&&!category.equals("기타")){
             TextView chip=small(category,Ui.categoryFg(category));bold(chip);chip.setTextSize(12);
@@ -465,6 +466,8 @@ public class ShareReceiveActivity extends FormActivity {
         int count=items==null?0:items.length();
         h1(count>0?"찾는 장소가 있나요?":"어떤 장소를 찾을까요?").setId(R.id.source_status);
         sub(count>1?"검색된 "+count+"곳의 상호와 주소를 확인해 주세요":count==1?"이 장소가 아니라면 다시 찾아봐요":"장소 이름이나 주소로 찾아봐요");
+        if (s.analysis != null && !s.analysis.optString("ocrAddress").isEmpty())
+            sub("사진에서 읽은 주소 · " + s.analysis.optString("ocrAddress"));
         staleOnSearch.clear();
         searchRow(s);
         if(count>0){
@@ -595,6 +598,11 @@ public class ShareReceiveActivity extends FormActivity {
     }
 
     private void deleteLink(SharedSource s){
+        if (s.placeId.isEmpty() && !s.imageFile.isEmpty() && s.analysis != null) {
+            TextView reread = link("이 캡처 다시 읽기", R.color.blue_600);
+            reread.setOnClickListener(v -> { pickingOther = false; analyze(s, ""); });
+            add(reread, 12);
+        }
         TextView del=link("이 자료 지우기",R.color.text_faint);del.setTextSize(13);
         del.setOnClickListener(v->confirmDelete(java.util.Collections.singletonList(s),"이 자료를 지울까요?",true));
         add(del,16);
@@ -612,7 +620,10 @@ public class ShareReceiveActivity extends FormActivity {
         if (term.isEmpty()) {
             JSONArray queries = s.analysis == null ? null : s.analysis.optJSONArray("queries");
             String guess = queries == null ? "" : queries.optString(0);
-            if (guess.isEmpty()) guess = ShareTextParser.parseSource(s.text, s.analysis).name;
+            if (guess.isEmpty()) {
+                ShareTextParser.Guess read = ShareTextParser.parseSource(s.text, s.analysis);
+                guess = read.name.isEmpty() ? read.address : read.name;
+            }
             term = ShareTextParser.suggestedName(guess);
         }
         q.setId(R.id.source_query);

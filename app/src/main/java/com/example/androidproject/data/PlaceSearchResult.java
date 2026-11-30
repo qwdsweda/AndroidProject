@@ -64,6 +64,11 @@ public final class PlaceSearchResult {
                 && address.substring(space + 1).equals(target);
     }
 
+    boolean atAddress(String observed) {
+        String target = building(observed);
+        return !target.isEmpty() && (sameBuilding(target, address) || sameBuilding(target, lotAddress));
+    }
+
     public static PlaceSearchResult uniqueLocation(Place place, List<PlaceSearchResult> results) {
         String target = building(place.address);
         if (target.isEmpty()) return null;
