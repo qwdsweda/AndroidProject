@@ -11,6 +11,7 @@ import com.example.androidproject.R;
 import com.example.androidproject.ui.main.MainActivity;
 import com.example.androidproject.ui.room.SharedRoomActivity;
 import java.util.ArrayList;
+import java.util.concurrent.Callable;
 
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.example.androidproject.BuildConfig;
@@ -71,6 +72,61 @@ public final class ArchiveRoomSyncTest {
         } finally {
             store.edit().clear().commit();
         }
+    }
+
+    // Run server/run_test_api.py --port 18793 --fail-first-nickname with an isolated verification APK.
+    @Test public void nicknameFailureKeepsRoomsVisibleAndRetryUpdatesSameUser() throws Exception {
+        Assume.assumeTrue(context.getPackageName().endsWith(".frontnextverify")
+                && BuildConfig.PLACE_SEARCH_BASE_URL.equals("http://10.0.2.2:18793"));
+        UserPrefs prefs = new UserPrefs(context);
+        String previous = prefs.getNickname();
+        String oldName = "이전" + RoomApi.newRequestId().substring(0, 6);
+        String newName = "새이름" + RoomApi.newRequestId().substring(0, 6);
+        String roomName = "닉네임 확인 " + RoomApi.newRequestId().substring(0, 6);
+        Activity home = null;
+        try (RoomApi api = new RoomApi(context)) {
+            String uid = api.connectBlocking(oldName).getString("id");
+            String before = api.requestBlocking("GET", "/v1/me", null, null).getString("nickname");
+            api.requestBlocking("POST", "/v1/rooms", TeamCalls.body("name", roomName,
+                    "appointmentAtMillis", System.currentTimeMillis() + TimeUnit.DAYS.toMillis(1)), RoomApi.newRequestId());
+            prefs.setNickname(newName);
+            home = inst.startActivitySync(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            Activity screen = home;
+            awaitScreen("Room and independent nickname warning", () -> {
+                RecyclerView list = screen.findViewById(R.id.main_rooms);
+                ArrayList<View> matches = new ArrayList<>();
+                list.findViewsWithText(matches, roomName, View.FIND_VIEWS_WITH_TEXT);
+                return list.isShown() && !matches.isEmpty() && screen.findViewById(R.id.main_nickname_retry).isShown()
+                        && !screen.findViewById(R.id.main_rooms_retry).isShown();
+            });
+            assertEquals(before, api.requestBlocking("GET", "/v1/me", null, null).getString("nickname"));
+            inst.runOnMainSync(() -> screen.findViewById(R.id.main_nickname_retry).performClick());
+            long end = SystemClock.elapsedRealtime() + 5000;
+            JSONObject account;
+            do {
+                account = api.requestBlocking("GET", "/v1/me", null, null);
+                if (newName.equals(account.getString("nickname"))) break;
+                SystemClock.sleep(80);
+            } while (SystemClock.elapsedRealtime() < end);
+            assertEquals(newName, account.getString("nickname"));
+            assertEquals(uid, account.getString("id"));
+            awaitScreen("Room list after saving the nickname", () -> screen.findViewById(R.id.main_rooms).isShown()
+                    && !screen.findViewById(R.id.main_nickname_retry).isShown());
+        } finally {
+            if (home != null) inst.runOnMainSync(home::finish);
+            prefs.setNickname(previous);
+        }
+    }
+
+    private void awaitScreen(String description, Callable<Boolean> check) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 12000;
+        do {
+            java.util.concurrent.FutureTask<Boolean> task = new java.util.concurrent.FutureTask<>(check);
+            inst.runOnMainSync(task);
+            if (task.get()) return;
+            SystemClock.sleep(80);
+        } while (SystemClock.elapsedRealtime() < deadline);
+        fail(description);
     }
 
     @Test public void peerUpdatesReachArchiveAndPauseWhenItIsHidden() throws Exception {

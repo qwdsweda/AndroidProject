@@ -24,22 +24,27 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     private final RecyclerView list;
     private final TextView status;
     private final RoomApi api;
+    private final RoomApi profileApi;
+    private final TeamCalls nicknameEdits = new TeamCalls();
+    private final View nicknameRetry;
     private final VisitFlow visits;
     private final TeamCalls edits=new TeamCalls();
     private JSONArray rooms=new JSONArray();
     private boolean ready=false;
     private boolean refreshing;
     private int generation;
-    /** 같은 닉네임으로 이미 연결했으면 /v1/me 단계를 건너뛴다 */
-    private String connectedAs;
+    private String confirmedNickname;
     private RoomPolling polling;
     private JSONArray lastList;
     private long lastDay;
-    private boolean checkVisits;
+    private boolean awaitingFirstList;
 
     TeamLobby(MainActivity home,RecyclerView list){
         this.home=home; this.list=list;
         api=new RoomApi(home);visits=new VisitFlow(home,api);
+        // Profile writes share a queue with identity checks, independent of room actions and polling.
+        profileApi = new RoomApi(home);
+        nicknameRetry = home.findViewById(R.id.main_nickname_retry);
         status=home.findViewById(R.id.main_rooms_empty);
         home.findViewById(R.id.main_rooms_retry).setOnClickListener(v->refresh(true));
         list.setAdapter(this);
@@ -74,34 +79,43 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         if (!force && (refreshing || polling != null)) return;
         pause();
         final int attempt = generation;
-        checkVisits = true;
+        awaitingFirstList = true;
         JSONArray cached = api.cachedRooms();
         updateRooms(cached);
         String name = new UserPrefs(home).getNickname();
-        ready = cached != null && name.equals(connectedAs);
+        ready = cached != null && name.equals(confirmedNickname);
         controls(ready);
         if (rooms.length() == 0) {
             list.postDelayed(() -> {
-                if (attempt == generation && checkVisits && refreshing && rooms.length() == 0)
+                if (attempt == generation && awaitingFirstList && refreshing && rooms.length() == 0)
                     status("약속을 불러오는 중이에요.","서버 응답을 기다리고 있어요.",true,false);
             }, 8000);
         }
-        if (ready) { load(attempt); return; }
+        if (ready) { load(attempt, null); return; }
         listLoading();
-        api.connect(name, TeamCalls.callback(me -> {
+        profileApi.connect(name, TeamCalls.callback(me -> {
             if (attempt != generation) return;
-            if (name.equals(me.optString("nickname"))) connected(attempt, name);
-            else api.request("PATCH", "/v1/me", TeamCalls.body("nickname",name), RoomApi.newRequestId(),
-                    TeamCalls.callback(result -> connected(attempt, name), e -> connectionError(attempt,e)));
+            confirmedNickname = me.optString("nickname");
+            ready = true;
+            controls(!edits.writing());
+            load(attempt, name.equals(confirmedNickname) ? null : name);
+            runPending();
         }, e -> connectionError(attempt,e)));
     }
-    private void connected(int attempt, String name) {
-        if (attempt != generation) return;
-        connectedAs = name;
-        ready = true;
-        load(attempt);
-        runPending();
+
+    private void saveNickname(int attempt, String name) {
+        if (attempt != generation || nicknameEdits.writing()) return;
+        nicknameRetry.setVisibility(View.GONE);
+        confirmedNickname = null; // A timed-out write may still have reached the server.
+        nicknameEdits.write(profileApi, "PATCH", "/v1/me", TeamCalls.body("nickname", name), result -> {
+            if (attempt == generation) confirmedNickname = result.optString("nickname");
+        }, error -> {
+            if (attempt != generation) return;
+            nicknameRetry.setOnClickListener(v -> saveNickname(attempt, name));
+            nicknameRetry.setVisibility(View.VISIBLE);
+        });
     }
+
     private void runPending() {
         if (pending != null) {
             Runnable action = pending;
@@ -110,7 +124,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
             action.run();
         }
     }
-    private void load(int attempt) {
+    private void load(int attempt, String nicknameToSave) {
         polling = new RoomPolling(home);
         polling.start(this::listLoading, () -> {
             if (attempt != generation) return;
@@ -128,9 +142,10 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
                         hasPastRooms ? "지난 약속은 마이에서 볼 수 있어요." : "약속을 만들거나 코드로 참여해 보세요.",false,false);
             }
             runPending();
-            if (checkVisits) {
-                checkVisits = false;
+            if (awaitingFirstList) {
+                awaitingFirstList = false;
                 visits.refresh();
+                if (nicknameToSave != null) saveNickname(attempt, nicknameToSave);
             }
         }, e -> connectionError(attempt,e));
     }
@@ -182,7 +197,7 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
         }
         if (cached != null && !waitingForList) return;
         ready = false;
-        connectedAs = null;
+        confirmedNickname = null;
         controls(false);
         status("약속을 불러오지 못했어요",TeamCalls.message(e),false,true);
     }
@@ -210,11 +225,13 @@ final class TeamLobby extends RecyclerView.Adapter<TeamLobby.Card> {
     }
     void pause() {
         generation++;
+        nicknameRetry.setVisibility(View.GONE);
+        nicknameRetry.setOnClickListener(null);
         if (pending != null) { pending = null; loader.hide(); }
         refreshing = false;
         if (polling != null) { polling.close(); polling = null; }
     }
-    void close(){pause();loader.hide();api.close();}
+    void close(){pause();loader.hide();profileApi.close();api.close();}
     static final class Card extends RecyclerView.ViewHolder {
         Card(View view){super(view);}
     }

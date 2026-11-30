@@ -28,6 +28,7 @@
     <string name="visit_setting_message">약속일이 지난 뒤 다녀온 장소를 보관함에 남길지 정하는 설정이에요.\n\n· 매번 묻기\n· 자동 보관\n· 보관하지 않기\n\n선택 저장과 약속일 판단은 다음 단계에서 구현합니다.</string>
 
     <!-- 닉네임 수정 대화상자 -->
+    <string name="nickname_sync_retry">닉네임을 서버에 저장하지 못했어요 · 다시 저장</string>
     <string name="nickname_edit_title">닉네임 수정</string>
     <string name="save">저장</string>
     <string name="cancel">취소</string>
