@@ -15,6 +15,23 @@ public class LocalFeatureTest {
     @Before public void setUp() throws Exception {
         context=InstrumentationRegistry.getInstrumentation().getTargetContext();PlaceRepository.setEmptyForTest(false);
     }
+    @Test public void readsSingleAddressFromSavedCaptionWithoutSearchResults() throws Exception {
+        String link = "https://www.instagram.com/p/Dc2pL8VCRXU/";
+        String footer = "📍 옥돈 홍대점 l Okdon hongdae l \n서울 마포구 양화로 99 1층 102호";
+        org.json.JSONObject saved = new org.json.JSONObject()
+                .put("state", "needs_input").put("items", new org.json.JSONArray())
+                .put("previewText", "예약 안내\n" + footer + "\n다른 미리보기 설명\n" + footer);
+        ShareTextParser.Guess guess = ShareTextParser.parseSource(link, saved);
+        assertEquals("옥돈 홍대점", guess.name);
+        assertEquals("서울 마포구 양화로 99 1층 102호", guess.address);
+        assertEquals("서울 마포구", guess.region);
+
+        saved.put("previewText", footer + "\n📍 다른 지점\n서울 마포구 양화로 98");
+        assertFalse(ShareTextParser.parseSource(link, saved).found());
+        saved.put("previewText", "공유 이벤트\n선착순으로 10명에게 드려요");
+        assertFalse(ShareTextParser.parseSource(link, saved).found());
+    }
+
     @Test public void testPlacePersistsAndKeepsBothStatuses() {
         String id="verify-"+UUID.randomUUID();PlaceRepository repo=new PlaceRepository(context);
         try{

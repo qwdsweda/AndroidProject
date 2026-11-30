@@ -79,10 +79,6 @@ public final class ShareTextParser {
         return g;
     }
 
-    /**
-     * 공유 원본 하나에 대한 추정: 공유 글을 먼저 보고, 못 찾으면 캡처에서 OCR로 읽은 글자를 본다.
-     * analysis 가 서버 결과(state 가 local 이 아님)면 서버 후보를 쓰므로 여기서는 비워 둔다.
-     */
     private static final Pattern SEARCH_URL = Pattern.compile(
             "https?://(?:m\\.)?(?:search\\.naver\\.com|(?:www\\.)?google\\.[a-z.]+/search|m?\\.?search\\.daum\\.net)\\S*?[?&](?:query|q)=([^&\\s#]+)");
 
@@ -104,9 +100,56 @@ public final class ShareTextParser {
             org.json.JSONArray items = analysis.optJSONArray("items");
             if (items != null && items.length() > 0) return new Guess();
         }
-        Guess g = parse(text);
-        if (g.found() || analysis == null) return g;
-        return parseOcr(analysis.optString("ocrText"));
+        Guess shared = parse(text);
+        if (analysis == null || !shared.address.isEmpty()) return shared;
+        Guess fallback = shared.found() ? shared : parseOcr(analysis.optString("ocrText"));
+        org.json.JSONArray mentions = analysis.optJSONArray("mentions");
+        if (!fallback.address.isEmpty() || (mentions != null && mentions.length() > 1)) return fallback;
+        Guess caption = parseCaption(analysis.optString("previewText"));
+        if (!fallback.found() || (caption.sureName && caption.name.equals(fallback.name))) return caption;
+        return fallback;
+    }
+
+    // 미리보기 제목과 설명에 같은 캡션이 반복돼도 주소 하나로 취급한다.
+    private static final Pattern CAPTION_ADDRESS = Pattern.compile(
+            "^(?:📍\\s*)?(?:(?:주소|위치)\\s*[:：]\\s*)?[(（]?\\s*"
+            + "((?:(?:" + PROVINCES + ")\\s+)?(?:[가-힣0-9·.]+(?:시|군|구|읍|면|동)\\s+)*"
+            + "[가-힣A-Za-z0-9·.]+(?:대로|로|길|동|리)\\s+(?:산\\s*)?[0-9]+(?:-[0-9]+)?"
+            + "(?:\\s+(?:지하\\s*[0-9]+층?|[Bb][0-9]+층?|[0-9]+[층호]|[A-Za-z0-9]+동))*)"
+            + "(?=\\s|[)）'’\"”.,]|$)");
+    private static final Pattern CAPTION_ALIAS = Pattern.compile(
+            "(?<=[가-힣0-9)])\\s+[l|｜]\\s+[A-Za-z][A-Za-z0-9 .&'’-]*?(?:\\s+[l|｜])?$");
+
+    private static Guess parseCaption(String caption) {
+        Guess result = new Guess();
+        String previous = "";
+        for (String raw : caption.split("\\r?\\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            Matcher location = CAPTION_ADDRESS.matcher(line);
+            if (location.find()) {
+                String found = location.group(1).replaceAll("\\s+", " ");
+                boolean pinnedShop = previous.startsWith("📍") && !CAPTION_ADDRESS.matcher(previous).find();
+                // '선착순으로 10명' 같은 본문 문장을 주소로 채우지 않는다.
+                if (pinnedShop || line.startsWith("📍") || line.startsWith("주소")
+                        || line.startsWith("위치") || ADDRESS.matcher(found).lookingAt()) {
+                    if (!result.address.isEmpty() && !result.address.equals(found)) return new Guess();
+                    result.address = found;
+                    if (pinnedShop) {
+                        String name = CAPTION_ALIAS.matcher(clean(previous.substring("📍".length()))).replaceFirst("").trim();
+                        if (!result.name.isEmpty() && !result.name.equals(name)) return new Guess();
+                        result.name = name;
+                    }
+                }
+            }
+            previous = line;
+        }
+        if (result.address.isEmpty()) return result;
+        result.sureName = !result.name.isEmpty();
+        String[] parts = result.address.split(" ");
+        if (parts.length >= 2 && parts[0].matches(PROVINCES)) result.region = shortProvince(parts[0]) + " " + parts[1];
+        result.category = category(caption);
+        return result;
     }
 
     private static final Pattern UI_WORDS = Pattern.compile(
