@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Base64;
+import android.util.Log;
 import com.example.androidproject.BuildConfig;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -106,9 +107,20 @@ public final class RoomApi implements AutoCloseable {
                         .remove("enrollKey").remove("enrollRetryAt").commit())
                     throw new IOException("기기 등록 결과를 저장하지 못했어요.");
             } catch (ApiException e) {
-                // Older workers can still serve normal requests during a rolling deployment.
-                if (e.status != 404 && e.status != 405) throw e;
-                prefs.edit().putLong("enrollRetryAt", now + 60000L).apply();
+                if (BuildConfig.DEBUG) Log.d("RoomSession", "Recovery enrollment: HTTP " + e.status + " " + e.code);
+                if (e.status == 409 && "RECOVERY_CONFLICT".equals(e.code)) {
+                    // The server rejected this recovery secret. Keep using the current access token and UID.
+                    prefs.edit().remove("refreshToken").remove("enrollKey")
+                            .putLong("enrollRetryAt", now + java.util.concurrent.TimeUnit.DAYS.toMillis(1)).apply();
+                } else if (e.status == 409 && "IDEMPOTENCY_CONFLICT".equals(e.code)) {
+                    // Retry enrollment with the same secret and a fresh request ID on a later request.
+                    prefs.edit().remove("enrollKey").putLong("enrollRetryAt", now + 60000L).apply();
+                } else if (e.status == 404 || e.status == 405) {
+                    // Older workers can still serve normal requests during a rolling deployment.
+                    prefs.edit().putLong("enrollRetryAt", now + 60000L).apply();
+                } else {
+                    throw e;
+                }
             }
         }
     }

@@ -7,6 +7,40 @@ import static org.junit.Assert.*;
 
 /** Run with a disposable API on host port 8766. Does not touch the user's normal session. */
 public class RoomApiTest {
+    @Test public void recoveryRegistrationConflictDoesNotHideExistingRooms() throws Exception {
+        String base = InstrumentationRegistry.getArguments().getString("roomApiBaseUrl", "");
+        org.junit.Assume.assumeTrue("Run against the disposable API", base.equals("http://10.0.2.2:8766"));
+        android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String namespace = "enrollment-test-" + RoomApi.newRequestId();
+        android.content.SharedPreferences original = context.getSharedPreferences(namespace, 0);
+        android.content.SharedPreferences restored = context.getSharedPreferences(namespace + "-restored", 0);
+        try (RoomApi first = new RoomApi(context, base, namespace);
+             RoomApi reopened = new RoomApi(context, base, namespace + "-restored")) {
+            String uid = first.connectBlocking("복구 등록 확인").getString("id");
+            JSONObject room = first.requestBlocking("POST", "/v1/rooms", TeamCalls.body("name", "기존 약속",
+                    "appointmentAtMillis", System.currentTimeMillis() + 86400000L), RoomApi.newRequestId());
+            // Simulate an installation with valid access but without the already registered recovery secret.
+            assertTrue(restored.edit().putString("base", base).putString("uid", uid)
+                    .putString("token", original.getString("token", "")).commit());
+            assertEquals(uid, reopened.connectBlocking("복구 등록 확인").getString("id"));
+            assertFalse(restored.contains("refreshToken"));
+            assertTrue(restored.getLong("enrollRetryAt", 0) > System.currentTimeMillis());
+            assertEquals(room.getString("id"), reopened.requestBlocking("GET", "/v1/rooms", null, null)
+                    .getJSONArray("items").getJSONObject(0).getString("id"));
+            assertTrue(restored.edit().putString("token", "invalid-test-access").commit());
+            try {
+                reopened.requestBlocking("GET", "/v1/rooms", null, null);
+                fail("Expired access without the registered recovery secret must be rejected");
+            } catch (RoomApi.ApiException expected) {
+                assertEquals(401, expected.status);
+            }
+            assertEquals(uid, reopened.userId());
+        } finally {
+            original.edit().clear().commit();
+            restored.edit().clear().commit();
+        }
+    }
+
     @Test public void twoUsersShareRoomAndReconnect() throws Exception {
         String testBase=InstrumentationRegistry.getArguments().getString("roomApiBaseUrl", "");
         org.junit.Assume.assumeTrue("Start the disposable API and pass roomApiBaseUrl to run integration tests", !testBase.isEmpty());
