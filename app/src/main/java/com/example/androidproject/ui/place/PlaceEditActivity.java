@@ -13,7 +13,7 @@ import java.util.UUID;
 
 /** Manual confirmation; actual identification and search results must come from the server. */
 public class PlaceEditActivity extends FormActivity {
-    private static final String[] CATEGORIES={"음식점","카페","문화·전시","쇼핑","야외·관광","기타"};
+    private String[] categories;
     private EditText name,branch,address,region,note;
     /** 시안 V6Edit: 업종은 칩 하나, 상태는 알약 두 개(함께 고를 수 있음) */
     private String categoryValue="기타";
@@ -25,6 +25,7 @@ public class PlaceEditActivity extends FormActivity {
     private LinearLayout chips,pills;
     @Override protected void onCreate(Bundle state){
         super.onCreate(state);screen("");
+        categories = getResources().getStringArray(R.array.place_categories);
         findViewById(R.id.form_root).setBackgroundColor(getColor(R.color.white));
         findViewById(R.id.form_toolbar).setBackgroundColor(getColor(R.color.white));
         try {
@@ -74,7 +75,7 @@ public class PlaceEditActivity extends FormActivity {
 
             label("업종",null,22);
             categoryValue=original!=null?original.category:!guess.category.isEmpty()?guess.category:"기타";
-            if(!Arrays.asList(CATEGORIES).contains(categoryValue))categoryValue="기타";
+            if(!Arrays.asList(categories).contains(categoryValue))categoryValue="기타";
             chips=new LinearLayout(this);chips.setOrientation(LinearLayout.VERTICAL);chips.setId(R.id.edit_category);
             add(chips,10);renderChips();
 
@@ -128,9 +129,9 @@ public class PlaceEditActivity extends FormActivity {
     /** 업종 칩: 한 줄에 세 개씩 */
     private void renderChips(){
         chips.removeAllViews();LinearLayout line=null;
-        for(int i=0;i<CATEGORIES.length;i++){
+        for(int i=0;i<categories.length;i++){
             if(i%3==0){line=new LinearLayout(this);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=i==0?0:dp(8);chips.addView(line,lp);}
-            String c=CATEGORIES[i];TextView chip=pill(c,c.equals(categoryValue),18);
+            String c=categories[i];TextView chip=pill(c,c.equals(categoryValue),18);
             chip.setOnClickListener(v->{categoryValue=c;renderChips();});
             LinearLayout.LayoutParams cl=new LinearLayout.LayoutParams(0,dp(40),1f);if(i%3!=0)cl.leftMargin=dp(8);line.addView(chip,cl);
         }
@@ -188,7 +189,7 @@ public class PlaceEditActivity extends FormActivity {
             picked=r.toPlace();
             name.setText(picked.name);branch.setText("");address.setText(picked.address);address.setError(null);
             if(region!=null&&value(region).isEmpty())region.setText(picked.region);
-            if(Arrays.asList(CATEGORIES).contains(picked.category)){categoryValue=picked.category;renderChips();}
+            if(Arrays.asList(categories).contains(picked.category)){categoryValue=picked.category;renderChips();}
             results.removeAllViews();
         });
         return row;
