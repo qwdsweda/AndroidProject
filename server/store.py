@@ -411,7 +411,7 @@ class Store:
                 key = 'revoters' if room['revote'] else 'voters'
                 if room['revote']:
                     require(c['id'] in room['revote'].get(c['category'], []), 'Candidate is not in revote', 409, 'NOT_IN_REVOTE')
-                    if data['selected']:
+                    if data['selected'] and c['category'] != '기타':
                         for other in room['candidates']:
                             if other['category'] == c['category'] and user['id'] in other['revoters']:
                                 other['revoters'].remove(user['id'])
