@@ -117,7 +117,6 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         super.onResume();
         showNickname(new UserPrefs(this).getNickname());
         menu.refreshNickname();
-        showLocalPreview();
         refreshRooms();
         renderArchive();
         renderCollectBadge();
@@ -212,21 +211,6 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         out.putBoolean("preview_empty_rooms", previewEmptyRooms);
         out.putBoolean("show_all_rooms", showAllRooms);
         super.onSaveInstanceState(out);
-    }
-
-    private void showLocalPreview() {
-        View card = findViewById(R.id.main_local_room);
-        card.setVisibility(com.example.androidproject.BuildConfig.DEBUG && team != null ? View.VISIBLE : View.GONE);
-        if (card.getVisibility() != View.VISIBLE) return;
-        RoomStore.Room preview = RoomStore.get().previewRoom();
-        ((TextView) card.findViewById(R.id.room_name)).setText(preview.name);
-        ((TextView) card.findViewById(R.id.room_status)).setText("로컬");
-        ((TextView) card.findViewById(R.id.room_meta)).setText("로컬 · 후보 " + preview.candidates.size()
-                + "곳 · 일정 " + preview.course.size() + "곳 · 서버 연결 없이 사용");
-        card.findViewById(R.id.room_members).setVisibility(View.GONE);
-        Ui.bindDateBadge(card, preview.appointmentAtMillis, "확정".equals(preview.status));
-        card.setOnClickListener(v -> startActivity(new Intent(this, RoomActivity.class)
-                .putExtra(RoomActivity.EXTRA_ROOM, preview.id).putExtra(RoomActivity.EXTRA_TAB, 0)));
     }
 
     boolean showsAllRooms() { return showAllRooms; }
