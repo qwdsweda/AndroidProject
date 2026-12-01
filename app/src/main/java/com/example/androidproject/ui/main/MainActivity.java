@@ -238,7 +238,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     private void refreshRooms() {
         if (team != null) { team.refresh(); return; }
-        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : homeRooms(RoomStore.get().rooms());
+        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : homeRooms(RoomStore.get().visibleRooms());
         adapter.submit(rooms);
         ((TextView) findViewById(R.id.main_rooms_state_title)).setText(showAllRooms ? "아직 약속방이 없어요." : "다가오는 약속이 없어요.");
         findViewById(R.id.main_rooms_state).setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);

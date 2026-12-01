@@ -104,6 +104,7 @@ public final class RoomStore {
 
     private static RoomStore instance;
     private final List<Room> rooms = new ArrayList<>();
+    private final Set<String> hiddenRoomIds = new LinkedHashSet<>();
 
     public static synchronized RoomStore get() {
         if (instance == null) instance = new RoomStore();
@@ -169,6 +170,28 @@ public final class RoomStore {
     }
 
     public synchronized List<Room> rooms() { return new ArrayList<>(rooms); }
+    public synchronized List<Room> visibleRooms() {
+        List<Room> visible = new ArrayList<>();
+        for (Room room : rooms) {
+            if (!hiddenRoomIds.contains(room.id)) visible.add(room);
+        }
+        return visible;
+    }
+
+    public synchronized boolean hidePastRoom(String id) {
+        Room room = room(id);
+        if (room == null || !isPastAppointment(room.appointmentAtMillis)) return false;
+        hiddenRoomIds.add(id);
+        return true;
+    }
+
+    public static boolean isPastAppointment(long appointmentAtMillis) {
+        long dayMillis = 86_400_000L;
+        long seoulOffsetMillis = 9 * 3_600_000L;
+        return appointmentAtMillis > 0
+                && (appointmentAtMillis + seoulOffsetMillis) / dayMillis
+                   < (System.currentTimeMillis() + seoulOffsetMillis) / dayMillis;
+    }
 
     public synchronized Room room(String id) { for (Room r : rooms) if (r.id.equals(id)) return r; return null; }
 
