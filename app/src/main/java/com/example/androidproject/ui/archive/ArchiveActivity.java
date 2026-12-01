@@ -63,6 +63,7 @@ public class ArchiveActivity extends AppCompatActivity {
     private String selectedCategory = "전체 업종", selectedRegion = "전체 지역";
     private String restoredQuery = "";
     private ArchiveFilter filter = ArchiveFilter.ALL;
+    private List<String> categoryOrder;
 
     private MaterialToolbar toolbar;
     private ChipGroup filterGroup;
@@ -90,6 +91,8 @@ public class ArchiveActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         repository = new PlaceRepository(this);
+        categoryOrder = java.util.Arrays.asList(
+                getResources().getStringArray(R.array.place_categories));
         if (savedInstanceState != null) {
             selectedCategory = savedInstanceState.getString("category", "전체 업종");
             selectedRegion = savedInstanceState.getString("region", "전체 지역");
@@ -213,7 +216,9 @@ public class ArchiveActivity extends AppCompatActivity {
                 && (selectedRegion.equals("전체 지역") || selectedRegion.equals(place.region))
                 && (search.isEmpty() || place.displayName().toLowerCase(java.util.Locale.ROOT).contains(search)
                     || place.address.toLowerCase(java.util.Locale.ROOT).contains(search))) shown.add(place);
-        adapter.submit(shown);
+        List<Place> sortedCards = new ArrayList<>(shown);
+        java.util.Collections.sort(sortedCards, (a, b) -> compareCategories(a.category, b.category));
+        adapter.submit(sortedCards);
         android.text.SpannableString count = new android.text.SpannableString("저장한 장소 " + shown.size());
         count.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.blue_600)), "저장한 장소 ".length(), count.length(), 0);
         ((TextView) findViewById(R.id.archive_count)).setText(count);
@@ -477,9 +482,20 @@ public class ArchiveActivity extends AppCompatActivity {
                 ?sheetState:BottomSheetBehavior.STATE_COLLAPSED);
         super.onSaveInstanceState(state);
     }
+
+    private int compareCategories(String first, String second) {
+        int firstIndex = categoryOrder.indexOf(first);
+        int secondIndex = categoryOrder.indexOf(second);
+        int afterKnown = categoryOrder.size();
+        int order = Integer.compare(firstIndex < 0 ? afterKnown : firstIndex,
+                secondIndex < 0 ? afterKnown : secondIndex);
+        return order != 0 ? order : first.compareTo(second);
+    }
+
     private void updateSpinners() {
         try {
-            java.util.Set<String> cats = new java.util.TreeSet<>(), regions = new java.util.TreeSet<>();
+            java.util.Set<String> cats = new java.util.TreeSet<>(this::compareCategories);
+            java.util.Set<String> regions = new java.util.TreeSet<>();
             for (Place p : repository.getMyPlaces()) { cats.add(p.category); if (!p.region.isEmpty()) regions.add(p.region); }
             java.util.List<String> cs = new ArrayList<>(), rs = new ArrayList<>();
             cs.add("전체 업종"); cs.addAll(cats); rs.add("전체 지역"); rs.addAll(regions);
