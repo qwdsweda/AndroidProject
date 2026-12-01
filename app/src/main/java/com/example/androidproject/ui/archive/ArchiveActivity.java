@@ -451,7 +451,7 @@ public class ArchiveActivity extends AppCompatActivity {
         reopenDetail();
     }
 
-    /** 다시 돌아왔을 때 (정보 고치기 뒤 등) 상세를 최신 내용으로. 지워졌으면 목록으로 */
+    /** 다시 돌아왔을 때 (정보 수정 뒤 등) 상세를 최신 내용으로. 지워졌으면 목록으로 */
     private void reopenDetail() {
         String open = getIntent().getStringExtra(EXTRA_OPEN_PLACE);
         if (open != null) { getIntent().removeExtra(EXTRA_OPEN_PLACE); detailPlace = open; }

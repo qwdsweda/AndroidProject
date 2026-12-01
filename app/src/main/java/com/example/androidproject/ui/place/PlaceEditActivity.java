@@ -33,7 +33,8 @@ public class PlaceEditActivity extends FormActivity {
             // 새 장소 + 공유 원본이 있으면: 공유 글에서 찾은 상호·주소를 먼저 채워 두고 확인만 받는다
             ShareTextParser.Guess guess=new ShareTextParser.Guess();
             if(original==null&&sourceId!=null){SharedSource raw=new SourceRepository(this).find(sourceId);if(raw!=null)guess=ShareTextParser.parseSource(raw.text,raw.analysis);}
-            heading(original!=null?"장소 정보 고치기":guess.found()?"빈칸만 채워 주세요":"장소를 직접 적어 주세요");
+            heading(original != null ? getString(R.string.detail_edit_info)
+                    : guess.found() ? "빈칸만 채워 주세요" : "장소를 직접 적어 주세요");
             caption(original!=null?"바꾼 내용은 이 기기 보관함에만 저장돼요":guess.found()?"공유 글에서 찾은 내용은 미리 넣어 뒀어요":"이름과 주소만 있으면 저장할 수 있어요",6);
 
             label("장소 이름",null,24);
