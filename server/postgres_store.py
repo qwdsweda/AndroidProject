@@ -40,6 +40,7 @@ class PostgresStore(Store):
         with self.connect() as db:
             self.begin(db, False)
             db.execute('SELECT 1 FROM visit_decisions LIMIT 0')
+            db.execute('SELECT 1 FROM hidden_rooms LIMIT 0')
             db.execute('SELECT kind FROM messages LIMIT 0')
             db.execute('SELECT user_id,token_hash,expires FROM session_refresh LIMIT 0')
             return db.execute('SELECT max(version) AS v FROM schema_version').fetchone()['v'] == 1

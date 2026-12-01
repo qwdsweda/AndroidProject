@@ -22,7 +22,7 @@ def create_app():
         raise RuntimeError('Set a random MOA_ORIGIN_SECRET (32+ characters)')
     # Probe once per worker instance. Never silently start an empty SQLite database.
     if not store.ready():
-        raise RuntimeError('Apply PostgreSQL migrations 001 through 004 before starting the worker')
+        raise RuntimeError('Apply PostgreSQL migrations 001 through 005 before starting the worker')
     buckets = {'search': deque(), 'api': deque(), 'sessions': deque()}
     lock = Lock()
 

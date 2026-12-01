@@ -5,11 +5,13 @@ DAY_MS = 86_400_000
 KST_OFFSET_MS = 9 * 3_600_000
 
 
-def due(room, instant):
-    def date_key(milliseconds):
-        return (milliseconds + KST_OFFSET_MS) // DAY_MS
-    return room['status'] == '확정' and date_key(room['appointmentAtMillis']) < date_key(instant)
+def is_past_appointment(appointment_at, instant):
+    return (appointment_at > 0
+            and (appointment_at + KST_OFFSET_MS) // DAY_MS < (instant + KST_OFFSET_MS) // DAY_MS)
 
+
+def due(room, instant):
+    return room['status'] == '확정' and is_past_appointment(room['appointmentAtMillis'], instant)
 
 def choices(room):
     by_id = {p['id']: p for p in room['candidates']}

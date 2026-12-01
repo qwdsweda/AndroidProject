@@ -18,6 +18,7 @@ TABLES = {
     'messages': 'seq,room_id,candidate_id,user_id,nickname,body,created,kind',
     'visit_decisions': 'user_id,room_id,decided_at,doc',
     'requests': 'user_id,request_id,fingerprint,result',
+    'hidden_rooms': 'user_id,room_id',
 }
 
 
@@ -25,7 +26,7 @@ def migrate(source, dsn):
     uri = Path(source).resolve(strict=True).as_uri() + '?mode=ro'
     store = PostgresStore(dsn)
     if not store.ready():
-        raise ValueError('Apply migrations 001 through 004 first')
+        raise ValueError('Apply migrations 001 through 005 first')
     with closing(sqlite3.connect(uri, uri=True)) as old, store.connect() as db:
         old.execute('BEGIN')
         store.begin(db, True)
@@ -37,7 +38,7 @@ def migrate(source, dsn):
                     raise ValueError('Destination must be empty')
             counts = {}
             for table, columns in TABLES.items():
-                if table in ('visit_decisions', 'session_refresh') and not old.execute(
+                if table in ('visit_decisions', 'session_refresh', 'hidden_rooms') and not old.execute(
                         "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                     counts[table] = 0
                     continue
