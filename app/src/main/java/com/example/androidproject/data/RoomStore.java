@@ -197,34 +197,6 @@ public final class RoomStore {
 
     public synchronized Room first() { return rooms.isEmpty() ? null : rooms.get(0); }
 
-    /** Reusable local preview for checking room screens while the team server is unavailable. */
-    public synchronized Room previewRoom() {
-        String name = "로컬 테스트 방";
-        for (Room room : rooms) if (room.name.equals(name)) return room;
-        Calendar date = Calendar.getInstance();
-        date.add(Calendar.DAY_OF_MONTH, 1);
-        date.set(Calendar.HOUR_OF_DAY, 12);
-        date.set(Calendar.MINUTE, 0);
-        date.set(Calendar.SECOND, 0);
-        date.set(Calendar.MILLISECOND, 0);
-        Room room = create(name, date.getTimeInMillis());
-        Candidate restaurant = new Candidate("테스트 식당 (더미)", "식당", "서울 중구", "시연용 예시 좌표", "나", 0.30f, 0.40f);
-        Candidate cafe = new Candidate("테스트 카페 (더미)", "카페", "서울 중구", "시연용 예시 좌표", "나", 0.65f, 0.55f);
-        // Illustrative points for the clearly labelled dummy venues, not business geocoding.
-        restaurant.latitude = 37.5665; restaurant.longitude = 126.9780;
-        cafe.latitude = 37.5700; cafe.longitude = 126.9820;
-        restaurant.voters.add("나"); cafe.voters.add("나");
-        room.candidates.add(restaurant); room.candidates.add(cafe);
-        draftCourse(room);
-        // Keep the two archive examples used to inspect card focus and route connections.
-        for (String id : new String[]{"p7", "p4"}) for (Place sample : DummyData.places()) if (sample.id.equals(id)) {
-            Candidate extra = addFromPlace(room, sample);
-            extra.time = id.equals("p7") ? "19:00" : "14:00";
-            room.course.add(extra.id);
-        }
-        return room;
-    }
-
     /** 선택된 일시만 전달한다. API 연결 시 이 경계에서 서버 요청으로 교체한다. */
     public synchronized Room create(String name, long appointmentAtMillis) {
         String normalized = trimWhitespace(name);

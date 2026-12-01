@@ -53,21 +53,15 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
-        setContentView(R.layout.activity_main);
-        InsetsHelper.applySystemBars(findViewById(R.id.main_content));
-
-        DrawerLayout drawer = findViewById(R.id.drawer_layout);
-        menu = new MenuDrawerController(this, drawer, this);
-        findViewById(R.id.main_menu).setOnClickListener(v -> openMyTab());
-
-        nicknameView = findViewById(R.id.main_nickname);
-        list = findViewById(R.id.main_rooms);
-        list.setLayoutManager(new LinearLayoutManager(this));
-        list.setAdapter(adapter);
-        if (com.example.androidproject.BuildConfig.TEAM_MODE) team = new TeamLobby(this, list);
-        previewEmptyRooms = savedInstanceState != null && savedInstanceState.getBoolean("preview_empty_rooms");
+        if (team != null && com.example.androidproject.BuildConfig.DEBUG) {
+            findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
+                RoomStore.Room preview = RoomStore.get().previewRoom();
+                startActivity(new Intent(this, RoomActivity.class)
+                        .putExtra(RoomActivity.EXTRA_ROOM, preview.id)
+                        .putExtra(RoomActivity.EXTRA_TAB, 0));
+                return true;
+            });
+        }
         // Debug 전용 표시 스위치: 저장소의 방·의견은 삭제하지 않는다. 릴리스에서는 등록하지 않음.
         if (team == null && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
