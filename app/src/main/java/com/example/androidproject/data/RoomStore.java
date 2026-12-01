@@ -248,14 +248,20 @@ public final class RoomStore {
     }
 
     /**
-     * 내 투표 켜기/끄기. 재투표 중에는 동점 후보만, 업종마다 한 곳만 고를 수 있다.
-     * @return 반영했으면 true (재투표 중 동점이 아닌 후보를 누르면 false)
+     * 내 투표를 켜거나 끈다. 재투표에서는 동점 후보 중 업종별 한 곳을 고르며,
+     * 기타 업종에서는 여러 곳을 고를 수 있다.
+     * @return 표를 반영했으면 true, 재투표 대상이 아니면 false
      */
     public synchronized boolean toggleVote(Room room, Candidate c) {
         if (room.inRevote()) {
             if (!room.inRevote(c)) return false;
             if (c.revoters.remove("나")) return true;
-            for (String id : room.revote.get(c.category)) { Candidate o = room.candidate(id); if (o != null) o.revoters.remove("나"); }
+            if (!"기타".equals(c.category)) {
+                for (String id : room.revote.get(c.category)) {
+                    Candidate other = room.candidate(id);
+                    if (other != null) other.revoters.remove("나");
+                }
+            }
             c.revoters.add("나");
             return true;
         }
