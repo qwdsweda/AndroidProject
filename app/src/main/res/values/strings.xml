@@ -58,13 +58,4 @@
     <string name="detail_format">상호  %1$s\n주소  %2$s\n분류  %3$s · %4$s\n상태  %5$s\n원본  %6$s\n\n%7$s</string>
     <string name="detail_followup">원본 열기·수정·약속 후보 등록은 다음 단계 기능이에요.</string>
     <string name="detail_open_naver">네이버 지도에서 더 보기</string>
-
-    <string-array name="place_categories">
-        <item>음식점</item>
-        <item>카페</item>
-        <item>문화·전시</item>
-        <item>쇼핑</item>
-        <item>야외·관광</item>
-        <item>기타</item>
-    </string-array>
 </resources>

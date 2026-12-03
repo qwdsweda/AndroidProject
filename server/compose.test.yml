@@ -10,7 +10,6 @@ services:
       - ./postgres/002_worker_grants.sql:/docker-entrypoint-initdb.d/002_worker_grants.sql:ro
       - ./postgres/003_visits.sql:/docker-entrypoint-initdb.d/003_visits.sql:ro
       - ./postgres/004_front_sync.sql:/docker-entrypoint-initdb.d/004_front_sync.sql:ro
-      - ./postgres/005_hidden_rooms.sql:/docker-entrypoint-initdb.d/005_hidden_rooms.sql:ro
     healthcheck:
       test: ["CMD-SHELL","pg_isready -U moa -d moa_test"]
       interval: 2s

@@ -33,7 +33,7 @@ import java.util.List;
 
 /**
  * 보관함 시트 안의 장소 상세 (시안 V6ArchiveDetail). 따로 화면을 열지 않고 지도 위 시트가 상세로 바뀐다.
- * ‹ 목록 · ⋮(정보 수정 / 보관함에서 지우기) · 업종 칩 + 동네 · 이름 · 주소 + 네이버 지도 ·
+ * ‹ 목록 · ⋮(정보 고치기 / 보관함에서 지우기) · 업종 칩 + 동네 · 이름 · 주소 + 네이버 지도 ·
  * 가고 싶은 곳/다녀온 곳 · 메모 · 어디서 봤더라 · 약속방 후보로 넣기
  */
 final class ArchiveDetail {
@@ -121,7 +121,7 @@ final class ArchiveDetail {
 
     private void menu(View anchor) {
         PopupMenu m = new PopupMenu(a, anchor);
-        m.getMenu().add(0, 1, 0, "정보 수정");
+        m.getMenu().add(0, 1, 0, "정보 고치기");
         m.getMenu().add(0, 2, 1, "보관함에서 지우기");
         m.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) {
@@ -175,7 +175,7 @@ final class ArchiveDetail {
         content.addView(row, lp);
     }
 
-    /** 주소 (회색) + 오른쪽 '네이버 지도 ›'. 위치가 없으면 '위치 찾기 ›' → 정보 수정의 주소 찾기 */
+    /** 주소 (회색) + 오른쪽 '네이버 지도 ›'. 위치가 없으면 '위치 찾기 ›' → 정보 고치기의 주소 찾기 */
     private void addressRow() {
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);

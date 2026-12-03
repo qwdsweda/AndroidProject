@@ -92,10 +92,6 @@ class Store:
             CREATE TABLE IF NOT EXISTS requests (
                 user_id TEXT NOT NULL, request_id TEXT NOT NULL, fingerprint TEXT NOT NULL,
                 result TEXT NOT NULL, PRIMARY KEY(user_id,request_id));
-            CREATE TABLE IF NOT EXISTS hidden_rooms (
-                user_id TEXT NOT NULL REFERENCES users(id),
-                room_id TEXT NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
-                PRIMARY KEY (user_id, room_id));
             CREATE TABLE IF NOT EXISTS visit_decisions (
                 user_id TEXT REFERENCES users(id), room_id TEXT REFERENCES rooms(id),
                 decided_at INTEGER NOT NULL, doc TEXT NOT NULL, PRIMARY KEY(user_id,room_id));
@@ -263,13 +259,7 @@ class Store:
         if path == '/v1/rooms':
             if method == 'GET':
                 items = []
-                rows = db.execute(
-                    'SELECT r.doc FROM rooms r JOIN members m ON r.id=m.room_id '
-                    'WHERE m.user_id=? AND NOT EXISTS ('
-                    'SELECT 1 FROM hidden_rooms h WHERE h.user_id=m.user_id AND h.room_id=r.id'
-                    ') ORDER BY ' + self.room_order + ' DESC',
-                    (user['id'],))
-                for row in rows:
+                for row in db.execute('SELECT r.doc FROM rooms r JOIN members m ON r.id=m.room_id WHERE m.user_id=? ORDER BY '+self.room_order+' DESC', (user['id'],)):
                     room = json.loads(row['doc'])
                     summary = {k: room[k] for k in ('id', 'code', 'name', 'appointmentAtMillis', 'ownerId', 'status', 'version', 'updatedAt')}
                     summary['memberCount'] = db.execute('SELECT count(*) AS n FROM members WHERE room_id=?', (room['id'],)).fetchone()['n']
@@ -330,14 +320,6 @@ class Store:
             db.execute('INSERT INTO visit_decisions(user_id,room_id,decided_at,doc) VALUES (?,?,?,?)',
                        (user['id'],room['id'],now(),json.dumps(record,ensure_ascii=False)))
             return record
-        if tail == ['hide'] and method == 'POST':
-            require(visits.is_past_appointment(room['appointmentAtMillis'], now()),
-                    'Only past appointments can be removed', 409, 'ROOM_NOT_PAST')
-            db.execute(
-                'INSERT INTO hidden_rooms (user_id, room_id) VALUES (?, ?) '
-                'ON CONFLICT (user_id, room_id) DO NOTHING',
-                (user['id'], room['id']))
-            return {'hidden': True}
         if tail == ['leave'] and method == 'POST':
             require(room['status'] == '취소' or user['id'] != room['ownerId'], 'Transfer ownership before leaving', 409, 'TRANSFER_FIRST')
             db.execute('DELETE FROM members WHERE room_id=? AND user_id=?', (room['id'],user['id']))
@@ -411,7 +393,7 @@ class Store:
                 key = 'revoters' if room['revote'] else 'voters'
                 if room['revote']:
                     require(c['id'] in room['revote'].get(c['category'], []), 'Candidate is not in revote', 409, 'NOT_IN_REVOTE')
-                    if data['selected'] and c['category'] != '기타':
+                    if data['selected']:
                         for other in room['candidates']:
                             if other['category'] == c['category'] and user['id'] in other['revoters']:
                                 other['revoters'].remove(user['id'])

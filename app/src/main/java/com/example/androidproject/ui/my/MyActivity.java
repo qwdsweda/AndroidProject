@@ -9,9 +9,7 @@ import com.example.androidproject.BuildConfig;
 import com.example.androidproject.R;
 import com.example.androidproject.common.InsetsHelper;
 import com.example.androidproject.common.NicknameDialog;
-import android.widget.Toast;
-import androidx.appcompat.app.AlertDialog;
-import com.example.androidproject.data.TeamCalls;
+import com.example.androidproject.common.Ui;
 import com.example.androidproject.data.RoomStore;
 import com.example.androidproject.data.RoomApi;
 import com.example.androidproject.data.UserPrefs;
@@ -26,21 +24,15 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-
-
 /**
  * 마이 탭 (시안 V6My). 예전 사이드바 메뉴를 대신한다.
  * 프로필(누르면 닉네임 바꾸기) · 지난 약속 · 다녀온 곳 기록 방식 · 사용법 · 앱 정보.
  */
 public class MyActivity extends AppCompatActivity {
-    private final TeamCalls pastRoomEdits = new TeamCalls();
-    private RoomApi roomApi;
-    private AlertDialog pastRoomsDialog;
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_my);
-        if (BuildConfig.TEAM_MODE) roomApi = new RoomApi(this);
         InsetsHelper.applySystemBars(findViewById(R.id.my_root));
         findViewById(R.id.my_avatar_box).setOnClickListener(v ->
                 NicknameDialog.show(this, new UserPrefs(this).getNickname(), nickname -> renderProfile()));
@@ -62,108 +54,49 @@ public class MyActivity extends AppCompatActivity {
 
     @Override protected void onResume() { super.onResume(); renderProfile(); }
 
-    @Override protected void onDestroy() {
-    if (pastRoomsDialog != null) pastRoomsDialog.dismiss();
-    if (roomApi != null) roomApi.close();
-    super.onDestroy();
-    }
-
     private void renderProfile() {
         String name = new UserPrefs(this).getNickname();
         ((TextView) findViewById(R.id.my_name)).setText(name.isEmpty() ? "모아밥 친구" : name + "님");
         ((TextView) findViewById(R.id.my_avatar)).setText(name.isEmpty() ? "모" : name.substring(0, 1));
     }
 
-        private static final class PastRoom {
-        final String id, label;
-        final long time;
-        final Intent open;
-
-    PastRoom(String id, String label, long time, Intent open) {
-            this.id = id;
-            this.label = label;
-            this.time = time;
-            this.open = open;
-        }
-    }
-
+    /** 지난 약속: 로컬 방 + (서버 모드) 홈이 저장해 둔 목록에서 날짜가 지난 것. 최근 것부터 */
     private void showPastRooms() {
-        List<PastRoom> rooms = new ArrayList<>();
-        if (roomApi != null) {
-            JSONArray items = roomApi.cachedRooms();
-            for (int i = 0; items != null && i < items.length(); i++) {
-                JSONObject room = items.optJSONObject(i);
-                if (room == null) continue;
-                long time = room.optLong("appointmentAtMillis");
-                if (!RoomStore.isPastAppointment(time)) continue;
-                String id = room.optString("id");
-                String label = room.optString("name") + " · " + RoomStore.formatAppointment(time);
-                Intent open = new Intent(this, SharedRoomActivity.class).putExtra("room_id", id);
-                rooms.add(new PastRoom(id, label, time, open));
+        List<String> labels = new ArrayList<>();
+        List<Intent> opens = new ArrayList<>();
+        List<Long> whens = new ArrayList<>();
+        if (BuildConfig.TEAM_MODE) {
+            try (RoomApi api = new RoomApi(this)) {
+                JSONArray items = api.cachedRooms();
+                for (int i = 0; items != null && i < items.length(); i++) {
+                    JSONObject r = items.optJSONObject(i);
+                    long t = r == null ? 0 : r.optLong("appointmentAtMillis");
+                    if (t <= 0 || Ui.daysFromToday(t) >= 0) continue;
+                    add(labels, opens, whens, t, r.optString("name") + " · " + RoomStore.formatAppointment(t),
+                            new Intent(this, SharedRoomActivity.class).putExtra("room_id", r.optString("id")));
+                }
             }
         } else {
-            for (RoomStore.Room room : RoomStore.get().visibleRooms()) {
-                if (!RoomStore.isPastAppointment(room.appointmentAtMillis)) continue;
-                Intent open = new Intent(this, RoomActivity.class)
-                        .putExtra(RoomActivity.EXTRA_ROOM, room.id)
-                        .putExtra(RoomActivity.EXTRA_TAB, 2);
-                rooms.add(new PastRoom(room.id, room.name + " · " + room.date,
-                        room.appointmentAtMillis, open));
+            for (RoomStore.Room r : RoomStore.get().rooms()) {
+                if (r.appointmentAtMillis <= 0 || Ui.daysFromToday(r.appointmentAtMillis) >= 0) continue;
+                add(labels, opens, whens, r.appointmentAtMillis, r.name + " · " + r.date,
+                        new Intent(this, RoomActivity.class).putExtra(RoomActivity.EXTRA_ROOM, r.id).putExtra(RoomActivity.EXTRA_TAB, 2));
             }
         }
-        java.util.Collections.sort(rooms, (a, b) -> Long.compare(b.time, a.time));
-
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
-                .setTitle("지난 약속");
-        if (rooms.isEmpty()) {
-            builder.setMessage("아직 지난 약속이 없어요.").setPositiveButton("닫기", null);
-        } else {
-            String[] labels = new String[rooms.size()];
-            for (int i = 0; i < rooms.size(); i++) labels[i] = rooms.get(i).label;
-            builder.setItems(labels, (dialog, position) -> startActivity(rooms.get(position).open))
-                    .setNegativeButton("닫기", null);
+        if (labels.isEmpty()) {
+            new MaterialAlertDialogBuilder(this).setTitle("지난 약속").setMessage("아직 지난 약속이 없어요.").setPositiveButton("닫기", null).show();
+            return;
         }
-
-        AlertDialog dialog = builder.create();
-        pastRoomsDialog = dialog;
-        dialog.setOnDismissListener(d -> {
-            if (pastRoomsDialog == dialog) pastRoomsDialog = null;
-        });
-        dialog.show();
-
-        if (!rooms.isEmpty()) {
-            dialog.getListView().setOnItemLongClickListener((parent, view, position, id) -> {
-                if (!pastRoomEdits.writing()) confirmPastRoomRemoval(rooms.get(position));
-                return true;
-            });
-        }
+        new MaterialAlertDialogBuilder(this).setTitle("지난 약속")
+                .setItems(labels.toArray(new String[0]), (d, i) -> startActivity(opens.get(i)))
+                .setNegativeButton("닫기", null).show();
     }
 
-    private void confirmPastRoomRemoval(PastRoom room) {
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("내 목록에서 제거할까요?")
-                .setMessage(room.label)
-                .setNegativeButton("취소", null)
-                .setPositiveButton("제거", (dialog, which) -> removePastRoom(room))
-                .show();
-    }
-
-    private void removePastRoom(PastRoom room) {
-        if (roomApi != null) {
-            pastRoomEdits.write(roomApi, "POST", "/v1/rooms/" + room.id + "/hide",
-                    TeamCalls.body(), result -> refreshPastRooms(),
-                    error -> Toast.makeText(this, TeamCalls.message(error), Toast.LENGTH_LONG).show());
-        } else if (RoomStore.get().hidePastRoom(room.id)) {
-            refreshPastRooms();
-        } else {
-            Toast.makeText(this, "약속을 제거하지 못했어요.", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    private void refreshPastRooms() {
-        if (pastRoomsDialog == null || !pastRoomsDialog.isShowing() || isFinishing()) return;
-        pastRoomsDialog.dismiss();
-        showPastRooms();
+    /** 날짜가 늦은(최근) 약속이 위로 오게 끼워 넣는다 */
+    private static void add(List<String> labels, List<Intent> opens, List<Long> whens, long when, String label, Intent open) {
+        int at = 0;
+        while (at < whens.size() && whens.get(at) > when) at++;
+        labels.add(at, label); opens.add(at, open); whens.add(at, when);
     }
 
     private void showAbout() {

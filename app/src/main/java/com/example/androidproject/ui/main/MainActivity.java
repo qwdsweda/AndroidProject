@@ -53,15 +53,21 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        if (team != null && com.example.androidproject.BuildConfig.DEBUG) {
-            findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
-                RoomStore.Room preview = RoomStore.get().previewRoom();
-                startActivity(new Intent(this, RoomActivity.class)
-                        .putExtra(RoomActivity.EXTRA_ROOM, preview.id)
-                        .putExtra(RoomActivity.EXTRA_TAB, 0));
-                return true;
-            });
-        }
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        setContentView(R.layout.activity_main);
+        InsetsHelper.applySystemBars(findViewById(R.id.main_content));
+
+        DrawerLayout drawer = findViewById(R.id.drawer_layout);
+        menu = new MenuDrawerController(this, drawer, this);
+        findViewById(R.id.main_menu).setOnClickListener(v -> openMyTab());
+
+        nicknameView = findViewById(R.id.main_nickname);
+        list = findViewById(R.id.main_rooms);
+        list.setLayoutManager(new LinearLayoutManager(this));
+        list.setAdapter(adapter);
+        if (com.example.androidproject.BuildConfig.TEAM_MODE) team = new TeamLobby(this, list);
+        previewEmptyRooms = savedInstanceState != null && savedInstanceState.getBoolean("preview_empty_rooms");
         // Debug 전용 표시 스위치: 저장소의 방·의견은 삭제하지 않는다. 릴리스에서는 등록하지 않음.
         if (team == null && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             findViewById(R.id.nav_rooms).setOnLongClickListener(v -> {
@@ -111,6 +117,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         super.onResume();
         showNickname(new UserPrefs(this).getNickname());
         menu.refreshNickname();
+        showLocalPreview();
         refreshRooms();
         renderArchive();
         renderCollectBadge();
@@ -207,6 +214,21 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
         super.onSaveInstanceState(out);
     }
 
+    private void showLocalPreview() {
+        View card = findViewById(R.id.main_local_room);
+        card.setVisibility(com.example.androidproject.BuildConfig.DEBUG && team != null ? View.VISIBLE : View.GONE);
+        if (card.getVisibility() != View.VISIBLE) return;
+        RoomStore.Room preview = RoomStore.get().previewRoom();
+        ((TextView) card.findViewById(R.id.room_name)).setText(preview.name);
+        ((TextView) card.findViewById(R.id.room_status)).setText("로컬");
+        ((TextView) card.findViewById(R.id.room_meta)).setText("로컬 · 후보 " + preview.candidates.size()
+                + "곳 · 일정 " + preview.course.size() + "곳 · 서버 연결 없이 사용");
+        card.findViewById(R.id.room_members).setVisibility(View.GONE);
+        Ui.bindDateBadge(card, preview.appointmentAtMillis, "확정".equals(preview.status));
+        card.setOnClickListener(v -> startActivity(new Intent(this, RoomActivity.class)
+                .putExtra(RoomActivity.EXTRA_ROOM, preview.id).putExtra(RoomActivity.EXTRA_TAB, 0)));
+    }
+
     boolean showsAllRooms() { return showAllRooms; }
 
     private void updateRoomFilterLabels() {
@@ -216,7 +238,7 @@ public class MainActivity extends AppCompatActivity implements MenuDrawerControl
 
     private void refreshRooms() {
         if (team != null) { team.refresh(); return; }
-        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : homeRooms(RoomStore.get().visibleRooms());
+        List<RoomStore.Room> rooms = previewEmptyRooms ? java.util.Collections.emptyList() : homeRooms(RoomStore.get().rooms());
         adapter.submit(rooms);
         ((TextView) findViewById(R.id.main_rooms_state_title)).setText(showAllRooms ? "아직 약속방이 없어요." : "다가오는 약속이 없어요.");
         findViewById(R.id.main_rooms_state).setVisibility(rooms.isEmpty() ? View.VISIBLE : View.GONE);

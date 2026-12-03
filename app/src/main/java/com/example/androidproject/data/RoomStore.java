@@ -104,7 +104,6 @@ public final class RoomStore {
 
     private static RoomStore instance;
     private final List<Room> rooms = new ArrayList<>();
-    private final Set<String> hiddenRoomIds = new LinkedHashSet<>();
 
     public static synchronized RoomStore get() {
         if (instance == null) instance = new RoomStore();
@@ -170,32 +169,38 @@ public final class RoomStore {
     }
 
     public synchronized List<Room> rooms() { return new ArrayList<>(rooms); }
-    public synchronized List<Room> visibleRooms() {
-        List<Room> visible = new ArrayList<>();
-        for (Room room : rooms) {
-            if (!hiddenRoomIds.contains(room.id)) visible.add(room);
-        }
-        return visible;
-    }
-
-    public synchronized boolean hidePastRoom(String id) {
-        Room room = room(id);
-        if (room == null || !isPastAppointment(room.appointmentAtMillis)) return false;
-        hiddenRoomIds.add(id);
-        return true;
-    }
-
-    public static boolean isPastAppointment(long appointmentAtMillis) {
-        long dayMillis = 86_400_000L;
-        long seoulOffsetMillis = 9 * 3_600_000L;
-        return appointmentAtMillis > 0
-                && (appointmentAtMillis + seoulOffsetMillis) / dayMillis
-                   < (System.currentTimeMillis() + seoulOffsetMillis) / dayMillis;
-    }
 
     public synchronized Room room(String id) { for (Room r : rooms) if (r.id.equals(id)) return r; return null; }
 
     public synchronized Room first() { return rooms.isEmpty() ? null : rooms.get(0); }
+
+    /** Reusable local preview for checking room screens while the team server is unavailable. */
+    public synchronized Room previewRoom() {
+        String name = "로컬 테스트 방";
+        for (Room room : rooms) if (room.name.equals(name)) return room;
+        Calendar date = Calendar.getInstance();
+        date.add(Calendar.DAY_OF_MONTH, 1);
+        date.set(Calendar.HOUR_OF_DAY, 12);
+        date.set(Calendar.MINUTE, 0);
+        date.set(Calendar.SECOND, 0);
+        date.set(Calendar.MILLISECOND, 0);
+        Room room = create(name, date.getTimeInMillis());
+        Candidate restaurant = new Candidate("테스트 식당 (더미)", "식당", "서울 중구", "시연용 예시 좌표", "나", 0.30f, 0.40f);
+        Candidate cafe = new Candidate("테스트 카페 (더미)", "카페", "서울 중구", "시연용 예시 좌표", "나", 0.65f, 0.55f);
+        // Illustrative points for the clearly labelled dummy venues, not business geocoding.
+        restaurant.latitude = 37.5665; restaurant.longitude = 126.9780;
+        cafe.latitude = 37.5700; cafe.longitude = 126.9820;
+        restaurant.voters.add("나"); cafe.voters.add("나");
+        room.candidates.add(restaurant); room.candidates.add(cafe);
+        draftCourse(room);
+        // Keep the two archive examples used to inspect card focus and route connections.
+        for (String id : new String[]{"p7", "p4"}) for (Place sample : DummyData.places()) if (sample.id.equals(id)) {
+            Candidate extra = addFromPlace(room, sample);
+            extra.time = id.equals("p7") ? "19:00" : "14:00";
+            room.course.add(extra.id);
+        }
+        return room;
+    }
 
     /** 선택된 일시만 전달한다. API 연결 시 이 경계에서 서버 요청으로 교체한다. */
     public synchronized Room create(String name, long appointmentAtMillis) {
@@ -248,20 +253,14 @@ public final class RoomStore {
     }
 
     /**
-     * 내 투표를 켜거나 끈다. 재투표에서는 동점 후보 중 업종별 한 곳을 고르며,
-     * 기타 업종에서는 여러 곳을 고를 수 있다.
-     * @return 표를 반영했으면 true, 재투표 대상이 아니면 false
+     * 내 투표 켜기/끄기. 재투표 중에는 동점 후보만, 업종마다 한 곳만 고를 수 있다.
+     * @return 반영했으면 true (재투표 중 동점이 아닌 후보를 누르면 false)
      */
     public synchronized boolean toggleVote(Room room, Candidate c) {
         if (room.inRevote()) {
             if (!room.inRevote(c)) return false;
             if (c.revoters.remove("나")) return true;
-            if (!"기타".equals(c.category)) {
-                for (String id : room.revote.get(c.category)) {
-                    Candidate other = room.candidate(id);
-                    if (other != null) other.revoters.remove("나");
-                }
-            }
+            for (String id : room.revote.get(c.category)) { Candidate o = room.candidate(id); if (o != null) o.revoters.remove("나"); }
             c.revoters.add("나");
             return true;
         }
