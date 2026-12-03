@@ -59,25 +59,15 @@ RunPod 환경변수:
 
 팀 주소는 `https://<project-ref>.supabase.co/functions/v1/moa-api`다. 브라우저에서 키 없이 이 주소의 `/health`를 열면 **403 TEAM_ONLY가 정상**이다. REST 클라이언트에서 `X-Moa-Team-Key` 헤더에 팀 키를 넣고 /health를 요청하면 200과 status=ok가 나와야 한다. 이때 DB·이미지·엔드포인트·키 설정이 잘못됐으면 503 등이 표시된다. 응답을 확인하고 나서 팀원에게 주소를 공유한다.
 
-Windows PowerShell에서는 팀 키를 현재 세션의 `MOA_TEAM_KEY` 환경변수에 준비하고, 팀에서 받은 주소를 넣어 다음 명령을 실행한다. 정상 응답의 `status`는 `ok`다.
-
-```powershell
-$teamApiUrl = 'https://<project-ref>.supabase.co/functions/v1/moa-api'
-$healthUrl = $teamApiUrl.TrimEnd('/') + '/health'
-Invoke-RestMethod -Uri $healthUrl -TimeoutSec 60 -Headers @{ 'X-Moa-Team-Key' = $env:MOA_TEAM_KEY }
-```
-
 ## 5. 두 휴대폰에서 확인
 
 두 사람 모두 GitHub의 `main`을 받고, 팀에서 전달받은 세 항목을 각자의 `local.properties`에 반영한다. `sdk.dir`은 각자 컴퓨터의 값을 사용한다. Gradle Sync 후 **debug**로 빌드한다. 네이버 검색 키·DB 비밀번호·RunPod 키는 서버 담당자가 관리한다.
 
 ```properties
 NAVER_MAP_KEY_ID=<팀에서 받은 지도 키 ID>
-TEAM_API_URL=https://<project-ref>.supabase.co/functions/v1/moa-api
+TEAM_API_URL=https://xahkhxtvsgfuupykjupq.supabase.co/functions/v1/moa-api
 MOA_TEAM_KEY=<팀에서 받은 테스트 키>
 ```
-
-프로젝트 루트에서 `git check-ignore -- local.properties moa-team-settings.txt`를 실행하면 두 설정 경로에 Git 제외 규칙이 적용되는지 확인할 수 있다.
 
 - **A:** 닉네임 입력 → 홈에서 약속 만들기 → 이름·날짜·시간 선택 → 방의 5자리 코드를 복사한다.
 - **B:** 다른 휴대폰에서 코드로 참여 → A의 코드 입력. 두 화면에서 참여자 2명이 보이는지 확인한다.
@@ -85,8 +75,6 @@ MOA_TEAM_KEY=<팀에서 받은 테스트 키>
 - 네이버 지도에서 저장한 **개인 보관함은 기기별 로컬**이다. 팀 방에서 후보 추가를 누른 장소만 공유한다. 서로 투표하고 방장이 투표 마감·코스 확정을 시험할 수 있다. 후보 의견은 후보 상세 대화상자에서 열어 조회·작성한다.
 - 앱을 종료하고 워커가 0개가 될 때까지 기다린 뒤 두 앱을 다시 열어 같은 방·코드·의견을 확인한다. 프로젝트 DB를 유지하고 앱의 저장공간을 지우지 않는다. 기기별 인증 토큰은 앱 내부에 보관하며 만료(90일)·재설치 후 계정 복구 UI는 없다.
 - `TEAM_API_URL`을 지정하지 않으면 기존 프론트 시연 모드(RoomStore)를 유지한다. 이 모드에서 만든 방 코드는 다른 기기에서 쓸 수 없다. 공유 모드 화면은 방·참여·의견·후보·투표·코스 초안/확정을 연결했다. 모든 시연 화면의 세부 편집(예: 코스 드래그/시간 수정·방장 이전)을 서버 UI로 옮긴 것은 아니다.
-
-디버그 앱에 `TEAM_API_URL`이 설정되면 약속방과 장소 검색 모두 그 주소를 사용한다. 로컬 API로 돌아갈 때는 `local.properties`에서 팀 주소를 지우고 `PLACE_SEARCH_BASE_URL`을 확인한 뒤 디버그 앱을 다시 빌드한다.
 
 ## 선택: 기존 SQLite 기록 이전
 

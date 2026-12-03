@@ -15,13 +15,10 @@ python3 server/api.py
 기존 `server/.env`의 검색 키와 `PLACE_SEARCH_PORT`를 그대로 사용한다. `server/place_search.py`가 같은 포트에서 실행 중이면 먼저 종료한다. 기본 주소는 `http://127.0.0.1:8765`, DB는 `server/data/moa.sqlite3`이다. `MOA_DB_PATH`로 DB 위치를 바꿀 수 있다. 프로세스를 종료하고 다시 실행해도 방·참여자·투표·의견·코스가 유지된다. DB와 세션·요청 기록은 Git에서 제외한다. DB 스키마 버전은 `PRAGMA user_version=1`이다.
 
 - 에뮬레이터: `local.properties`의 `PLACE_SEARCH_BASE_URL=http://10.0.2.2:8765`.
-- USB 기기: 각 기기에 `adb -s <기기번호> reverse tcp:8765 tcp:8765`, 앱 URL은 `http://127.0.0.1:8765`로 설정 후 빌드. 여러 기기가 연결돼 있으면 `adb devices -l`로 시리얼을 확인하고, 각 기기의 `adb -s <기기번호> reverse --list`에 `tcp:8765` 매핑이 있는지 확인한다.
+- USB 기기: 각 기기에 `adb -s <기기번호> reverse tcp:8765 tcp:8765`, 앱 URL은 `http://127.0.0.1:8765`로 설정 후 빌드.
 - 여러 기기는 **같은 DB를 사용하는 같은 서버**에 연결해야 한다. 각 팀원이 따로 서버를 실행하면 서로 다른 방 목록이다.
 - `api.py`는 `/health`, `/v1/places/search`도 제공한다. 기존 지도 화면과 검색 응답 형식은 유지한다.
-- 기본 포트에서 로컬 서버가 떠 있는지 확인하려면 `curl -fsS http://127.0.0.1:8765/health`를 실행한다. Windows PowerShell에서는 `curl.exe`를 사용한다. `status: ok`는 로컬 서버 응답을, `configured`는 검색 키 두 개의 입력 여부를 나타낸다. 검색 인증은 실제 검색 요청으로 확인한다.
 - 로컬 개발 서버다. 인터넷 배포는 하지 않았다. 배포 단계에는 HTTPS 진입점, 운영용 HTTP 서버, 사용자별 호출 제한, 백업·복원 및 익명 계정 복구 정책이 필요하다. 현재는 루프백만 수신한다.
-
-기존 개발 DB를 보존하면서 방을 시험하려면 새 절대 경로를 `MOA_DB_PATH`로 지정한다. 같은 컴퓨터에서 기존 서버가 실행 중이면 `PLACE_SEARCH_PORT`에 빈 포트를 지정하고, 테스트 앱의 `PLACE_SEARCH_BASE_URL` 포트도 맞춘다. 시험 종료 후 새로 만든 DB를 식별할 수 있도록 경로를 기록해 둔다.
 
 ## 인증과 공통 규칙
 
@@ -108,8 +105,6 @@ python3 -m unittest discover -s server -v
 
 실제 HTTP 요청, DB 재시작, 동일 닉네임 분리, 비참여자 접근, 중복 요청·동시 전송, 동시 투표, 개인 메모 제외, 지점 구분, 의견 페이지, 권한 이전, 업종별 재투표, 코스 버전 충돌을 검증한다. 테스트 DB는 임시 폴더에 생성되며 실제 DB는 사용하지 않는다.
 
-PostgreSQL 테스트는 `MOA_TEST_POSTGRES_URL`을 설정하지 않으면 건너뛴다. 실행할 때는 `server/requirements-cloud.txt`의 의존성과 스키마를 준비하고, 이름이 `_test`로 끝나는 폐기 가능한 전용 DB의 주소를 지정한다.
-
 Android 통합 테스트는 임시 API를 포트 8766에서 실행한 뒤 아래처럼 실행한다. 서버가 없으면 일반 기기 테스트에서 이 테스트만 건너뛴다.
 
 ```sh
@@ -120,7 +115,5 @@ sh gradlew :app:connectedDebugAndroidTest -PverificationInstall \
   -Pandroid.testInstrumentationRunnerArguments.class=com.example.androidproject.data.RoomApiTest \
   -Pandroid.testInstrumentationRunnerArguments.roomApiBaseUrl=http://10.0.2.2:8766
 ```
-
-USB 기기로 이 테스트를 실행할 때는 `adb -s <기기번호> reverse tcp:8766 tcp:8766`을 설정하고, 위 명령의 `roomApiBaseUrl` 값에 `http://127.0.0.1:8766`을 사용한다. 일반 로컬 개발 서버 포트는 8765이고, 이 테스트 서버는 8766을 사용한다.
 
 두 독립 Android 클라이언트의 가입→방 생성→코드 참여→후보→투표→의견→재연결 흐름을 검사한다. 물리 기기 두 대나 실제 앱 화면 전체를 연결한 검증과는 구분한다.
