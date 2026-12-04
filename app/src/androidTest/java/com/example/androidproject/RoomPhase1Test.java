@@ -18,6 +18,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.platform.app.InstrumentationRegistry;
 
+import com.example.androidproject.common.AppPickers;
 import com.example.androidproject.data.RoomStore;
 import com.example.androidproject.data.UserPrefs;
 import com.example.androidproject.ui.main.MainActivity;
@@ -38,6 +39,8 @@ import static org.junit.Assert.*;
 
 /** 검증용 별도 앱(-PverificationInstall)에서 실행. 사용자 자료를 초기화하지 않는다. */
 public class RoomPhase1Test {
+    private static final String TEST_NICKNAME = "검수 닉네임";
+
     private Instrumentation instrumentation;
     private Context context;
     private UserPrefs prefs;
@@ -50,7 +53,7 @@ public class RoomPhase1Test {
         assertTrue("별도 검증 앱에서 실행해 주세요", context.getPackageName().endsWith(".frontnextverify"));
         prefs = new UserPrefs(context);
         nicknameBefore = prefs.getNickname();
-        prefs.setNickname("검수 닉네임");
+        prefs.setNickname(TEST_NICKNAME);
     }
 
     @After public void tearDown() {
@@ -207,18 +210,40 @@ public class RoomPhase1Test {
             assertNotNull(opened); activities.add(opened);
             RoomStore.Room created = RoomStore.get().first();
             assertEquals("일시 입력 검수", created.name);
-            ui(() -> assertEquals(created.date, ((TextView) opened.findViewById(R.id.room_sub)).getText().toString()));
+            String expectedSubtitle = created.date + " · " + TEST_NICKNAME;
+            ui(() -> assertEquals(expectedSubtitle, ((TextView) opened.findViewById(R.id.room_sub)).getText().toString()));
             ui(opened::finish);
             instrumentation.waitForIdleSync();
+            ui(() -> main.findViewById(R.id.main_rooms_all).performClick());
+            instrumentation.waitForIdleSync();
+
+            Calendar appointment = Calendar.getInstance();
+            appointment.setTimeInMillis(created.appointmentAtMillis);
+            String expectedMeta = AppPickers.formatKorean(
+                    appointment.get(Calendar.HOUR_OF_DAY), appointment.get(Calendar.MINUTE)) + " · " + TEST_NICKNAME;
             ui(() -> {
                 RecyclerView list = main.findViewById(R.id.main_rooms);
                 assertEquals(before + 1, list.getAdapter().getItemCount());
-                TextView meta = list.getChildAt(0).findViewById(R.id.room_meta);
-                assertTrue(meta.getText().toString().contains(created.date));
-                assertTrue(meta.getText().toString().contains("1명 참여"));
+
+                TextView createdMeta = roomCardMeta(list, list.getAdapter(), created.name);
+                assertNotNull("The newly created room should be visible in the complete list", createdMeta);
+                assertEquals(expectedMeta, createdMeta.getText().toString());
             });
             screenshot("main-created");
         } finally { instrumentation.removeMonitor(monitor); }
+    }
+
+    private static <VH extends RecyclerView.ViewHolder> TextView roomCardMeta(
+            RecyclerView list, RecyclerView.Adapter<VH> adapter, String roomName) {
+        for (int position = 0; position < adapter.getItemCount(); position++) {
+            VH holder = adapter.createViewHolder(list, adapter.getItemViewType(position));
+            adapter.bindViewHolder(holder, position);
+            TextView title = holder.itemView.findViewById(R.id.room_name);
+            if (roomName.contentEquals(title.getText())) {
+                return holder.itemView.findViewById(R.id.room_meta);
+            }
+        }
+        return null;
     }
 
     @Test public void candidateUiAndOriginalTabsWork() throws Exception {

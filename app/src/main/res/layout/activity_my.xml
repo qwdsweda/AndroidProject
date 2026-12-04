@@ -14,7 +14,7 @@
                     <TextView android:id="@+id/my_avatar" android:layout_width="92dp" android:layout_height="92dp" android:background="@drawable/bg_oval_tint"
                         android:gravity="center" android:importantForAccessibility="no" android:textColor="@color/blue_600" android:textSize="36sp" android:textStyle="bold" />
                     <FrameLayout android:layout_width="32dp" android:layout_height="32dp" android:layout_gravity="bottom|end" android:background="@drawable/bg_oval_ink">
-                        <ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_gravity="center" android:importantForAccessibility="no"
+                        <android.widget.ImageView android:layout_width="14dp" android:layout_height="14dp" android:layout_gravity="center" android:importantForAccessibility="no"
                             android:src="@drawable/ic_edit" android:tint="@color/white" />
                     </FrameLayout>
                 </FrameLayout>

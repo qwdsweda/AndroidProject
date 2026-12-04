@@ -23,7 +23,7 @@
         android:layout_marginTop="22dp"
         android:background="@drawable/bg_icon_tint_circle">
 
-        <ImageView
+        <android.widget.ImageView
             android:layout_width="28dp"
             android:layout_height="28dp"
             android:layout_gravity="center"
